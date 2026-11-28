@@ -9449,7 +9449,9 @@ static const char *const simple_setup_cores[][2] = {
 
 /* 0: no scan, 1: scanning, 2: scanned */
 static unsigned simple_setup_scan;
+#ifdef HAVE_NETWORKING
 static bool simple_setup_asked;
+#endif
 
 bool menu_cbs_simple_setup_core(unsigned i, const char **db,
       const char **core)
@@ -9492,6 +9494,7 @@ static void simple_setup_list_cores(void)
 #endif
 }
 
+#if defined(ANDROID) && defined(HAVE_SAF)
 #ifdef HAVE_LIBRETRODB
 static void simple_setup_scanned(retro_task_t *task,
       void *task_data, void *user_data, const char *err)
@@ -9506,7 +9509,6 @@ static void simple_setup_scanned(retro_task_t *task,
 }
 #endif
 
-#if defined(ANDROID) && defined(HAVE_SAF)
 /* Scans @dir, and goes on to the Cores page */
 static void simple_setup_scan_folder(const char *dir)
 {
