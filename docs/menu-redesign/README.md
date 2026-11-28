@@ -153,7 +153,10 @@ animations"), and holds still after a touch. Games has its title, the
 number of systems and favorites, and the number of games (counted a list
 per frame, and again only when a list has changed). Recent and Favorites
 are shelves of covers under a header line; the line is the shelf's tap
-target and focus stop, and opens its list. A cover opens its game's page
+target and focus stop, and opens its list. A shelf scrolls sideways: a
+swipe across its covers, with a flick carrying on, or left and right on
+its header, a cover at a time. It starts at its first cover when Games is
+opened and keeps its place when Games is come back to. A cover opens its game's page
 (over the list); one without art shows its name and system. Under them
 are Systems, Add Folder
 (with when the newest list was written), Play Online and More. A shelf

@@ -13,8 +13,9 @@ grey (`simple_art_draw`, `simple_band_fade`). Still to do:
   has covers on its shelves, and a game's page has its art in a band.
 - **A game's page** has no year: playlists do not keep one, and the
   database would have to be read for it.
-- **Shelves** do not scroll sideways: the header line opens the whole
-  list. Play Online has no note: the number of rooms needs the lobby. The Game menu waits for its own redesign. Settings,
+- **Play Online** has no note: the number of rooms needs the lobby.
+- **Shelves** hold the 20 most recent games, or the first 20 favorites;
+  the header line opens the whole list. The Game menu waits for its own redesign. Settings,
   Downloads and Help stay plain.
 - **Downloading covers** for a list with a short name (below in
   `README.md`) is not tried: on 25 Nov 2026 the thumbnail server listed no
@@ -57,6 +58,8 @@ grey (`simple_art_draw`, `simple_band_fade`). Still to do:
 - Games' shelves on the phone (built while it was not connected): covers
   with and without art, a cover's tap opening its game's page, the focus
   ring in Gamepad Mode, the game count, and a narrow box in landscape.
+  The sideways scroll: a swipe and a flick, a tap after one, a swipe
+  that starts down the page, and left and right in Gamepad Mode.
 - Game lists: covers and initials, last played with runtime logs on and
   off, and the short names in the breadcrumb.
 - Systems' grid: the fans, focus and the arrows in Gamepad Mode, taps on

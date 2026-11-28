@@ -116,7 +116,10 @@ bool android_animations_removed(void);
 /* Games: Recent and Favorites as shelves of covers under a header line,
  * which is the shelf's one tap target and focus stop. In dp. */
 #define SIMPLE_SHELVES        2
-#define SIMPLE_SHELF_COVERS   6
+#define SIMPLE_SHELF_COVERS   20
+/* A flick's speed lost per 60th of a second, and the move to a cover */
+#define SIMPLE_SHELF_DECAY    0.95f
+#define SIMPLE_SHELF_EASE     0.25f
 #define SIMPLE_SHELF_HEAD     48.0f
 #define SIMPLE_COVER_W        88.0f
 #define SIMPLE_COVER_H        118.0f
@@ -276,6 +279,22 @@ typedef struct simple_handle
    unsigned n_covers[SIMPLE_SHELVES];
    /* Each of the Games page's first rows' shelf, or -1 */
    int row_shelf[SIMPLE_SHELVES];
+   /* Shelves scroll sideways: how far, a flick's speed (pixels a 60th
+    * of a second), and where the arrows move one to */
+   float shelf_x[SIMPLE_SHELVES];
+   float shelf_v[SIMPLE_SHELVES];
+   float shelf_to[SIMPLE_SHELVES];
+   bool shelf_keyed[SIMPLE_SHELVES];
+   /* A touch on a shelf's covers; it drags the shelf once it moves more
+    * across than down */
+   int shelf_cand;
+   int shelf_drag;
+   bool shelf_decided;
+   float shelf_px0;
+   float shelf_py0;
+   float shelf_x0;
+   float shelf_last_px;
+   float shelf_track_v;
    unsigned n_systems;
    unsigned n_games;
    unsigned n_favs;
@@ -1337,6 +1356,8 @@ static void simple_home(simple_handle_t *sm)
 #endif
 
 static bool simple_detail_is_fav(void);
+static float simple_shelf_step(const simple_handle_t *sm);
+static float simple_shelf_max(const simple_handle_t *sm, int k);
 
 static int simple_entry_action(void *userdata, menu_entry_t *entry,
       size_t i, enum menu_action action)
@@ -1356,6 +1377,27 @@ static int simple_entry_action(void *userdata, menu_entry_t *entry,
    {
       sm->keys       = true;
       sm->cycle_wait = SIMPLE_CYCLE_START;
+   }
+   /* Left and right on a shelf's header scroll it by a cover */
+   if (     sm && sm->games && i < SIMPLE_SHELVES && sm->row_shelf[i] >= 0
+         && (action == MENU_ACTION_LEFT || action == MENU_ACTION_RIGHT))
+   {
+      int k      = sm->row_shelf[i];
+      float step = simple_shelf_step(sm);
+      float from = sm->shelf_keyed[k] ? sm->shelf_to[k] : sm->shelf_x[k];
+      float to   = (float)(int)(from / step + 0.5f) * step
+         + (action == MENU_ACTION_RIGHT ? step : -step);
+      float max  = simple_shelf_max(sm, k);
+      /* The end may fall between two covers */
+      if (to > max)
+         to = (from < max - 0.5f) ? max : from;
+      if (to < 0.0f)
+         to = 0.0f;
+      sm->shelf_v[k]     = 0.0f;
+      sm->shelf_to[k]    = to;
+      sm->shelf_keyed[k] = true;
+      sm->keys           = true;
+      return 0;
    }
    /* A game's Favorite row turns it on and off */
    if (     sm && sm->detail
@@ -1633,6 +1675,142 @@ static void simple_card_x(const simple_handle_t *sm, size_t i, float *x,
       + (float)((i - sm->card_from) % 2) * (*w + gap);
 }
 
+/* From one cover on a shelf to the next, in pixels */
+static float simple_shelf_step(const simple_handle_t *sm)
+{
+   return (SIMPLE_COVER_W + SIMPLE_COVER_GAP) * simple_shelf_k(sm)
+      * sm->scale;
+}
+
+/* How far shelf @k scrolls: its last cover to the right gutter */
+static float simple_shelf_max(const simple_handle_t *sm, int k)
+{
+   float s    = sm->scale;
+   float x    = SIMPLE_GUTTER * s;
+   float gap  = SIMPLE_COVER_GAP * simple_shelf_k(sm) * s;
+   float wide = (float)sm->n_covers[k] * simple_shelf_step(sm) - gap;
+   float max  = wide - (sm->box_w - 2.0f * x);
+   return max > 0.0f ? max : 0.0f;
+}
+
+static float simple_shelf_clamp(const simple_handle_t *sm, int k, float v)
+{
+   float max = simple_shelf_max(sm, k);
+   return v < 0.0f ? 0.0f : (v > max ? max : v);
+}
+
+static void simple_entry_rect(const simple_handle_t *sm, size_t i,
+      float *top, float *h);
+
+/* A touch on a shelf's covers: across, it scrolls them, and a flick
+ * carries on; down, the page scrolls as ever */
+static void simple_shelf_touch(simple_handle_t *sm)
+{
+   size_t i;
+   float frame_ms = anim_get_ptr()->delta_time;
+   float t;
+   bool pressed   = (sm->pointer.flags & MENU_INP_PTR_FLG_PRESSED) != 0;
+   bool dragged   = (sm->pointer.flags & MENU_INP_PTR_FLG_DRAGGED) != 0;
+   float px       = (float)VIDEO_POS_X(sm->pointer.pos) - sm->left;
+   float py       = (float)VIDEO_POS_Y(sm->pointer.pos);
+
+   if (frame_ms < 1.0f || frame_ms > 33.3f)
+      frame_ms = 16.667f;
+   t = frame_ms / 16.667f;
+   if (!sm->games)
+   {
+      sm->shelf_cand = -1;
+      sm->shelf_drag = -1;
+      return;
+   }
+   if (pressed && !sm->was_pressed)
+   {
+      sm->shelf_cand    = -1;
+      sm->shelf_decided = false;
+      for (i = 0; i < SIMPLE_SHELVES; i++)
+      {
+         float top, h;
+         if (!simple_is_shelf(sm, i))
+            continue;
+         simple_entry_rect(sm, i, &top, &h);
+         if (     py >= top + SIMPLE_SHELF_HEAD * simple_shelf_k(sm)
+               * sm->scale && py < top + h)
+         {
+            int k               = sm->row_shelf[i];
+            sm->shelf_cand      = k;
+            sm->shelf_px0       = px;
+            sm->shelf_py0       = py;
+            sm->shelf_x0        = sm->shelf_x[k];
+            sm->shelf_last_px   = px;
+            sm->shelf_track_v   = 0.0f;
+            sm->shelf_v[k]      = 0.0f;
+            sm->shelf_keyed[k]  = false;
+         }
+      }
+   }
+   if (     pressed && dragged && sm->shelf_cand >= 0
+         && !sm->shelf_decided)
+   {
+      float dx = px - sm->shelf_px0;
+      float dy = py - sm->shelf_py0;
+      sm->shelf_decided = true;
+      if ((dx < 0.0f ? -dx : dx) > (dy < 0.0f ? -dy : dy))
+         sm->shelf_drag = sm->shelf_cand;
+   }
+   if (sm->shelf_drag >= 0)
+   {
+      int k = sm->shelf_drag;
+      /* The page does not move, nor carry on, while a shelf does */
+      menu_state_get_ptr()->input_state.pointer.y_accel = 0.0f;
+      sm->pointer.y_accel                               = 0.0f;
+      if (pressed)
+      {
+         sm->shelf_x[k]       = simple_shelf_clamp(sm, k,
+               sm->shelf_x0 - (px - sm->shelf_px0));
+         sm->shelf_track_v    = sm->shelf_track_v * 0.6f
+            + ((sm->shelf_last_px - px) / t) * 0.4f;
+         sm->shelf_last_px    = px;
+      }
+      else
+      {
+         sm->shelf_v[k] = sm->shelf_track_v;
+         sm->shelf_drag = -1;
+      }
+   }
+   if (!pressed)
+      sm->shelf_cand = -1;
+
+   for (i = 0; i < SIMPLE_SHELVES; i++)
+   {
+      int k = (int)i;
+      if (k == sm->shelf_drag)
+         continue;
+      if (sm->shelf_v[k] > 0.1f || sm->shelf_v[k] < -0.1f)
+      {
+         float free_x = sm->shelf_x[k] + sm->shelf_v[k] * t;
+         float to     = simple_shelf_clamp(sm, k, free_x);
+         /* An end stops it */
+         sm->shelf_v[k] = (to != free_x) ? 0.0f
+            : sm->shelf_v[k] * (float)pow(SIMPLE_SHELF_DECAY, t);
+         sm->shelf_x[k] = to;
+      }
+      else if (sm->shelf_keyed[k])
+      {
+         float d = sm->shelf_to[k] - sm->shelf_x[k];
+         float e = SIMPLE_SHELF_EASE * t;
+         if (d < 0.5f && d > -0.5f)
+         {
+            sm->shelf_x[k]     = sm->shelf_to[k];
+            sm->shelf_keyed[k] = false;
+         }
+         else
+            sm->shelf_x[k] += d * (e > 1.0f ? 1.0f : e);
+      }
+      else
+         sm->shelf_x[k] = simple_shelf_clamp(sm, k, sm->shelf_x[k]);
+   }
+}
+
 static void simple_entry_rect(const simple_handle_t *sm, size_t i,
       float *top, float *h)
 {
@@ -1726,7 +1904,7 @@ static void simple_scroll(simple_handle_t *sm, const file_list_t *list,
 
    if (     (sm->pointer.flags & MENU_INP_PTR_FLG_PRESSED)
          && (sm->pointer.flags & MENU_INP_PTR_FLG_DRAGGED)
-         && !sm->sliding)
+         && !sm->sliding && sm->shelf_drag < 0)
    {
       float y = (float)VIDEO_POS_Y(sm->pointer.pos);
       if (!sm->dragging)
@@ -2551,6 +2729,8 @@ static void *simple_init(void **userdata, bool video_is_threaded)
    }
    gfx_thumbnail_init_blank(&sm->art);
    gfx_thumbnail_init_blank(&sm->detail_art);
+   sm->shelf_cand = -1;
+   sm->shelf_drag = -1;
    {
       unsigned k, c;
       for (k = 0; k < SIMPLE_SHELVES; k++)
@@ -3317,6 +3497,15 @@ static void simple_render(void *data, unsigned dims, bool is_idle)
       menu_st->selection_ptr = sm->card_from;
       selection              = sm->card_from;
    }
+   /* Shelves start at their first cover when Games is opened, and keep
+    * their place when it is come back to */
+   if (sm->games && !was_games && depth > sm->last_depth)
+      for (i = 0; i < SIMPLE_SHELVES; i++)
+      {
+         sm->shelf_x[i]     = 0.0f;
+         sm->shelf_v[i]     = 0.0f;
+         sm->shelf_keyed[i] = false;
+      }
    sm->last_depth = depth;
    if (sm->games && !was_games)
       simple_games_find(sm);
@@ -3392,7 +3581,11 @@ static void simple_render(void *data, unsigned dims, bool is_idle)
       for (c = 0; k >= 0 && c < sm->n_covers[k]; c++)
       {
          simple_cover_t *cv = &sm->covers[k][c];
-         if (!cv->path[0])
+         float cx           = SIMPLE_GUTTER * sm->scale
+            + (float)c * simple_shelf_step(sm) - sm->shelf_x[k];
+         /* Those in view, and one either side */
+         if (     !cv->path[0] || cx > sm->box_w + simple_shelf_step(sm)
+               || cx < -2.0f * simple_shelf_step(sm))
             continue;
          gfx_thumbnail_reset_if_orphaned(&cv->thumb);
          if (retro_atomic_load_acquire_int(&cv->thumb.status)
@@ -3408,6 +3601,7 @@ static void simple_render(void *data, unsigned dims, bool is_idle)
       menu_input_get_pointer_state(&sm->pointer);
    else
       memset(&sm->pointer, 0, sizeof(sm->pointer));
+   simple_shelf_touch(sm);
    {
       bool pressed = (sm->pointer.flags & MENU_INP_PTR_FLG_PRESSED) ? true : false;
       float st, x0, x1;
@@ -4133,10 +4327,13 @@ static void simple_draw_shelf(simple_handle_t *sm, gfx_display_t *p_disp,
    for (c = 0; c < sm->n_covers[k_shelf]; c++)
    {
       simple_cover_t *cv = &sm->covers[k_shelf][c];
-      float cx           = x + (float)c * (cw + SIMPLE_COVER_GAP * k * s);
+      float cx           = x + (float)c * simple_shelf_step(sm)
+         - sm->shelf_x[k_shelf];
       int status         = retro_atomic_load_acquire_int(&cv->thumb.status);
       if (cx >= w)
          break;
+      if (cx + cw <= -sm->left)
+         continue;
       if (cv->path[0] && status == GFX_THUMBNAIL_STATUS_AVAILABLE)
          simple_cover_draw(sm, p_disp, userdata, dims, (unsigned)k_shelf, c,
                cx, y0, cw, ch);
@@ -4296,12 +4493,15 @@ static bool simple_cover_at(const simple_handle_t *sm, float px, float py,
          continue;
       simple_entry_rect(sm, i, &top, &h);
       y0 = top + SIMPLE_SHELF_HEAD * k * s;
-      if (py < y0 || py >= top + h || px < x)
-         continue;
-      c = (px - x) / (cw + gp);
-      if (     px - x - (float)(int)c * (cw + gp) > cw
-            || (unsigned)c >= sm->n_covers[sm->row_shelf[i]])
-         return false;
+      {
+         float ox = px - x + sm->shelf_x[sm->row_shelf[i]];
+         if (py < y0 || py >= top + h || ox < 0.0f)
+            continue;
+         c = ox / (cw + gp);
+         if (     ox - (float)(int)c * (cw + gp) > cw
+               || (unsigned)c >= sm->n_covers[sm->row_shelf[i]])
+            return false;
+      }
       *row   = i;
       *cover = (unsigned)c;
       return true;
