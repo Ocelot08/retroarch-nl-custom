@@ -103,10 +103,10 @@ Save State and Load State keep RetroArch's names, which players already know. St
 Games
 ├─ Recent ›                    covers under the word; a cover starts its game
 ├─ Favorites ›                 covers under the word
-├─ Game Lists ›                each system with a fan of covers and its count; ends in
+├─ Systems ›                   each system with a fan of covers and its count; ends in
 │                              Edit Game Lists (was Systems)
 │  └─ <System> ›               its games A–Z; sort and search in the header
-├─ Add Games ›                 Import Content: scan a folder, a single file, or a manual
+├─ Add Folder ›                Import Content: scan a folder, a single file, or a manual
 │                              scan; note "2 D AGO"
 ├─ Play Online ›               netplay lobby: rich rows
 └─ More ›                      Browse Files, Load Core, Explore, Contentless Cores,

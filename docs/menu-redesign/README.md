@@ -148,8 +148,14 @@ names, most ending in a More or All row for the rest (below). RetroArch's
 own lists, and the More rows, are drawn in smaller type. On the Settings
 page a category's note names in turn the settings on its page, a moment
 later from row to row, fading out and in (at once with Android's "Remove
-animations"), and holds still after a touch. Games has Game
-Lists, RetroArch's playlists, ending in Edit Game Lists. Downloads has
+animations"), and holds still after a touch. Games has its title, the
+number of systems and favorites, and the number of games (counted a list
+per frame, and again only when a list has changed). Recent and Favorites
+are shelves of covers under a header line; the line is the shelf's tap
+target and focus stop, and opens its list. A cover opens its game's page
+(over the list); one without art shows its name and system. Under them
+are Systems (RetroArch's playlists, ending in Edit Game Lists), Add Folder
+(with when the newest list was written), Play Online and More. Downloads has
 headings over its groups, and its More row opens in place:
 the rest of the Online Updater, without what is already above. The
 breadcrumb shows the whole path; when it is too long, long names such as a

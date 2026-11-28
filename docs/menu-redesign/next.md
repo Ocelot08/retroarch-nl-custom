@@ -9,8 +9,10 @@ out of here when it is built.
 Home has the last game's box art behind Continue, under the page's dark
 grey (`simple_art_draw`, `simple_band_fade`). Still to do:
 
-- **Other pages** it could go on, from `ia-v2.md`: Games and its lists, and a
-  game's detail page. The Game menu waits for its own redesign. Settings,
+- **Other pages** it could go on, from `ia-v2.md`: Games' lists, and a
+  game's detail page. Games itself has covers on its shelves.
+- **Shelves** do not scroll sideways: the header line opens the whole
+  list. Play Online has no note: the number of rooms needs the lobby. The Game menu waits for its own redesign. Settings,
   Downloads and Help stay plain.
 - **Downloading covers** for a list with a short name (below in
   `README.md`) is not tried: on 25 Nov 2026 the thumbnail server listed no
@@ -48,6 +50,10 @@ grey (`simple_art_draw`, `simple_band_fade`). Still to do:
    so that they do not look equal to it?
 
 ## Not tested
+
+- Games' shelves on the phone (built while it was not connected): covers
+  with and without art, a cover's tap opening its game's page, the focus
+  ring in Gamepad Mode, the game count, and a narrow box in landscape.
 
 - Keep Changes? in Gamepad Mode, after a resume from its page, and with
   changed binds.
