@@ -2568,8 +2568,8 @@ static void simple_cards_find(simple_handle_t *sm, const file_list_t *list,
             path_remove_extension(system);
             if (!data)
                data = gfx_thumbnail_path_init();
-            /* The first with art, looking a little way only */
-            for (g = 0; data && g < n && g < 4 * SIMPLE_FAN
+            /* The first games with art, looking some way only */
+            for (g = 0; data && g < n && g < 20 * SIMPLE_FAN
                   && sc->n_art < SIMPLE_FAN; g++)
             {
                gfx_thumbnail_set_system(data, system, pl);
@@ -4414,8 +4414,8 @@ static void simple_draw_game_row(simple_handle_t *sm, gfx_display_t *p_disp,
             TEXT_ALIGN_RIGHT);
    }
    {
-      /* One line, cut short: the list is read by its names' starts,
-       * without "(USA)" */
+      /* One line in RetroArch's lists' smaller type, cut short: the list
+       * is read by its names' starts, without "(USA)" */
       char fitted[NAME_MAX_LENGTH];
       char name[NAME_MAX_LENGTH];
       char *tags;
@@ -4423,10 +4423,10 @@ static void simple_draw_game_row(simple_handle_t *sm, gfx_display_t *p_disp,
       if (     ((tags = strstr(name, " (")) && tags != name)
             || ((tags = strstr(name, " [")) && tags != name))
          *tags = '\0';
-      simple_fit(sm, SIMPLE_FONT_WORD, name,
+      simple_fit(sm, SIMPLE_FONT_FULL, name,
             w - x - tx - (note_w > 0.0f ? note_w + 16.0f * s : 0.0f),
             fitted, sizeof(fitted));
-      simple_text(sm, SIMPLE_FONT_WORD, fitted, tx, top + h * 0.5f, dims,
+      simple_text(sm, SIMPLE_FONT_FULL, fitted, tx, top + h * 0.5f, dims,
             SIMPLE_COL_FG, TEXT_ALIGN_LEFT);
    }
 }
@@ -4440,7 +4440,7 @@ static void simple_draw_card_sys(simple_handle_t *sm, gfx_display_t *p_disp,
    char text[NAME_MAX_LENGTH * 2];
    char line[NAME_MAX_LENGTH];
    char fitted[NAME_MAX_LENGTH];
-   unsigned f, r, lines;
+   unsigned f, r, lines, n_fan;
    float cx, cw;
    float s                = sm->scale;
    float k                = simple_sys_k(sm);
@@ -4456,15 +4456,14 @@ static void simple_draw_card_sys(simple_handle_t *sm, gfx_display_t *p_disp,
    if (selected && (sm->gamepad || sm->keys))
       simple_ring(sm, p_disp, userdata, dims, cx, top, cw, h);
 
-   for (f = 0; f < SIMPLE_FAN && !sm->art_off; f++)
+   /* Only covers with art, each over the one to its right; without
+    * any, one image stands for the system */
+   n_fan = (mine && sc->n_art) ? sc->n_art : 1;
+   for (f = n_fan; f-- > 0 && !sm->art_off; )
    {
       float fx = cx + pad + (float)f * SIMPLE_FAN_STEP * k * s;
       float fw = SIMPLE_FAN_W * k * s;
       float fh = SIMPLE_FAN_H * k * s;
-      /* A line of the card's grey sets each cover off the one under it */
-      if (f > 0)
-         simple_quad(sm, p_disp, userdata, dims, fx - 2.0f * s, top + pad,
-               2.0f * s, fh, SIMPLE_COL_TILE);
       if (     mine && f < sc->n_art
             && retro_atomic_load_acquire_int(&sc->thumb[f].status)
                == GFX_THUMBNAIL_STATUS_AVAILABLE)
@@ -4474,6 +4473,10 @@ static void simple_draw_card_sys(simple_handle_t *sm, gfx_display_t *p_disp,
       else
          simple_quad(sm, p_disp, userdata, dims, fx, top + pad, fw, fh,
                SIMPLE_COL_FAN);
+      /* A line of the card's grey sets it off the cover under it */
+      if (f + 1 < n_fan)
+         simple_quad(sm, p_disp, userdata, dims, fx + fw, top + pad,
+               2.0f * s, fh, SIMPLE_COL_TILE);
    }
 
    lines = simple_wrap(sm, SIMPLE_FONT_FULL, name, cw - 2.0f * pad, text,
@@ -4781,8 +4784,12 @@ static void simple_draw_rows(simple_handle_t *sm, gfx_display_t *p_disp,
             }
          }
       }
-      simple_note(sm, note, w - x, centre, dims, (SIMPLE_COL_DIM & ~0xFFu)
-            | (uint32_t)(note_alpha * 255.0f + 0.5f), TEXT_ALIGN_RIGHT);
+      /* A game's Play says so in the highlight */
+      simple_note(sm, note, w - x, centre, dims,
+            (sm->detail && string_is_equal(list->list[i].label,
+               MENU_ENUM_LABEL_RUN_STR)) ? sm->accent
+            : ((SIMPLE_COL_DIM & ~0xFFu)
+               | (uint32_t)(note_alpha * 255.0f + 0.5f)), TEXT_ALIGN_RIGHT);
    }
    sm->log_rows = false;
 }
