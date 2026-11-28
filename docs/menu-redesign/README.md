@@ -103,7 +103,8 @@ word opens its options under its description; the right side changes it,
 or opens the list of a long one. Numbers open a slider row, those with no
 set end keep small arrows, and prompts show as a card with answer rows.
 Text is typed with the system's keyboard into a box at the top. On
-Home the last game's box art (Settings › Library › Show Box Art) is behind
+Home the last game's box art (Show Box Art, in Settings › Library and
+Interface) is behind
 Continue, or colours where it has none; in a wide band, as in landscape, it
 is at the right. A list can have a short name: GBA's art, shown or
 downloaded, is also that of "Nintendo - Game Boy Advance", by the file's
@@ -166,7 +167,8 @@ first games' covers, the system's name and its number of games, a list
 read a frame as cards come into view. Focus starts on the first card when
 the page is opened; the arrows move across the grid. RetroArch's other
 rows in that list stay above the grid, and Edit Game Lists below it.
-Downloads has
+With Show Box Art off, every cover is a name tile, game list rows are
+plain and system cards have no fan. Downloads has
 headings over its groups, and its More row opens in place:
 the rest of the Online Updater, without what is already above. The
 breadcrumb shows the whole path; when it is too long, long names such as a

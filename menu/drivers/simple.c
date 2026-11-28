@@ -305,6 +305,7 @@ typedef struct simple_handle
    size_t last_depth;
    bool systems;
    bool sys_focus;          /* the first card takes focus once there */
+   bool art_off;            /* Show Box Art is Off: names, and plain rows */
    font_data_impl_t fonts[SIMPLE_FONT_LAST];
    menu_entry_t entry;
    /* Main thread's own, for taps; entry above is the drawing thread's */
@@ -3137,6 +3138,7 @@ static void simple_render(void *data, unsigned dims, bool is_idle)
       simple_games_find(sm);
    if (sm->games)
       simple_games_count_step(sm);
+   sm->art_off   = !settings->uints.gfx_thumbnails;
    /* A list of games, of any playlist: rows with covers, in large type */
    sm->game_list = settings->uints.menu_layout == MENU_LAYOUT_SIMPLE
       && !sm->is_home && size && list->list[0].type == FILE_TYPE_RPL_ENTRY;
@@ -3857,7 +3859,7 @@ static void simple_draw_game_row(simple_handle_t *sm, gfx_display_t *p_disp,
    float cw               = SIMPLE_ROW_COVER_W * k * s;
    float ch               = SIMPLE_ROW_COVER_H * k * s;
    float cy               = top + (h - ch) * 0.5f;
-   float tx               = x + SIMPLE_ROW_TEXT_X * k * s;
+   float tx               = sm->art_off ? x : x + SIMPLE_ROW_TEXT_X * k * s;
    float note_w           = 0.0f;
    simple_row_art_t *ra   = &sm->row_art[i % SIMPLE_ROW_ARTS];
    bool mine              = ra->row == i;
@@ -3865,10 +3867,12 @@ static void simple_draw_game_row(simple_handle_t *sm, gfx_display_t *p_disp,
       ? retro_atomic_load_acquire_int(&ra->thumb.status)
       : GFX_THUMBNAIL_STATUS_UNKNOWN;
 
-   if (mine && ra->path[0] && status == GFX_THUMBNAIL_STATUS_AVAILABLE)
+   /* Without box art, the rows are plain */
+   if (     !sm->art_off && mine && ra->path[0]
+         && status == GFX_THUMBNAIL_STATUS_AVAILABLE)
       simple_cover_draw(sm, p_disp, userdata, dims, SIMPLE_SHELVES,
             (unsigned)(i % SIMPLE_ROW_ARTS), x, cy, cw, ch);
-   else
+   else if (!sm->art_off)
    {
       simple_quad(sm, p_disp, userdata, dims, x, cy, cw, ch,
             SIMPLE_COL_TILE);
@@ -3918,7 +3922,7 @@ static void simple_draw_card_sys(simple_handle_t *sm, gfx_display_t *p_disp,
    if (selected && (sm->gamepad || sm->keys))
       simple_ring(sm, p_disp, userdata, dims, cx, top, cw, h);
 
-   for (f = 0; f < SIMPLE_FAN; f++)
+   for (f = 0; f < SIMPLE_FAN && !sm->art_off; f++)
    {
       float fx = cx + pad + (float)f * SIMPLE_FAN_STEP * k * s;
       float fw = SIMPLE_FAN_W * k * s;

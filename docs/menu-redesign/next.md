@@ -58,7 +58,7 @@ grey (`simple_art_draw`, `simple_band_fade`). Still to do:
   off, and the short names in the breadcrumb.
 - Systems' grid: the fans, focus and the arrows in Gamepad Mode, taps on
   either card, and RetroArch's rows above the grid (see To decide, 1).
-
+- Show Box Art on Interface, and the pages with it off.
 - Keep Changes? in Gamepad Mode, after a resume from its page, and with
   changed binds.
 - With Vulkan, a game, text being typed and prompts: the menu's pages were
