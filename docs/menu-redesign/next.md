@@ -9,8 +9,10 @@ out of here when it is built.
 Home has the last game's box art behind Continue, under the page's dark
 grey (`simple_art_draw`, `simple_band_fade`). Still to do:
 
-- **Other pages** it could go on, from `ia-v2.md`: Games' lists, and a
-  game's detail page. Games itself has covers on its shelves.
+- **Other pages** it could go on, from `ia-v2.md`: Games' lists. Games
+  has covers on its shelves, and a game's page has its art in a band.
+- **A game's page** has no year: playlists do not keep one, and the
+  database would have to be read for it.
 - **Shelves** do not scroll sideways: the header line opens the whole
   list. Play Online has no note: the number of rooms needs the lobby. The Game menu waits for its own redesign. Settings,
   Downloads and Help stay plain.
@@ -61,6 +63,8 @@ grey (`simple_art_draw`, `simple_band_fade`). Still to do:
   either card, and RetroArch's rows above the grid (see To decide, 1).
 - Show Box Art on Interface, and the pages with it off.
 - Games with no games, and with games but nothing played or favorited.
+- A game's page: the band with and without art, Play, Favorite on and
+  off (and Games' Favorites shelf after), Emulator and Remove.
 - Keep Changes? in Gamepad Mode, after a resume from its page, and with
   changed binds.
 - With Vulkan, a game, text being typed and prompts: the menu's pages were

@@ -33983,6 +33983,26 @@ MSG_HASH(
    "Pick the folder where your games live. RetroArch finds them and sorts them by system."
    )
 MSG_HASH(
+   MENU_ENUM_LABEL_VALUE_SIMPLE_NAME_PLAY,
+   "Play"
+   )
+MSG_HASH(
+   MENU_ENUM_LABEL_VALUE_SIMPLE_NAME_FAVORITE,
+   "Favorite"
+   )
+MSG_HASH(
+   MENU_ENUM_LABEL_VALUE_SIMPLE_NAME_EMULATOR,
+   "Emulator"
+   )
+MSG_HASH(
+   MENU_ENUM_LABEL_VALUE_SIMPLE_NAME_REMOVE,
+   "Remove"
+   )
+MSG_HASH(
+   MENU_ENUM_LABEL_VALUE_SIMPLE_FAVORITE_REMOVED,
+   "Removed from Favorites"
+   )
+MSG_HASH(
    MENU_ENUM_LABEL_VALUE_OVERLAY_CUSTOM_BUTTONS,
    "Custom Buttons"
    )

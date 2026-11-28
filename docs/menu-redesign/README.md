@@ -172,7 +172,14 @@ read a frame as cards come into view. Focus starts on the first card when
 the page is opened; the arrows move across the grid. RetroArch's other
 rows in that list stay above the grid, and Edit Game Lists below it.
 With Show Box Art off, every cover is a name tile, game list rows are
-plain and system cards have no fan. Downloads has
+plain and system cards have no fan. A game's page (RetroArch's playlist
+entry page) has the game's art in a band over half the screen, or
+colours, with its name and "SNES · 2H AGO" over the fade, and Play,
+Favorite (on or off; it is not on Favorites' own pages, as in
+RetroArch), Emulator (with the core), Information and Remove, of the
+rows RetroArch's settings leave in. Focus starts on Play, which starts
+the game. With that game running the page is the Game menu's, as it was.
+Downloads has
 headings over its groups, and its More row opens in place:
 the rest of the Online Updater, without what is already above. The
 breadcrumb shows the whole path; when it is too long, long names such as a

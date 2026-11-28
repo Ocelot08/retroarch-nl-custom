@@ -308,6 +308,15 @@ typedef struct simple_handle
    bool systems;
    bool sys_focus;          /* the first card takes focus once there */
    bool art_off;            /* Show Box Art is Off: names, and plain rows */
+   /* A game's page: its art in a band, its name and notes over it */
+   gfx_thumbnail_t detail_art;
+   bool detail;
+   bool detail_fav;
+   unsigned detail_pick;            /* band colours without art */
+   char detail_art_path[PATH_MAX_LENGTH];
+   char detail_title[NAME_MAX_LENGTH];
+   char detail_sub[64];
+   char detail_core[32];
    font_data_impl_t fonts[SIMPLE_FONT_LAST];
    menu_entry_t entry;
    /* Main thread's own, for taps; entry above is the drawing thread's */
@@ -1327,6 +1336,8 @@ static void simple_home(simple_handle_t *sm)
 }
 #endif
 
+static bool simple_detail_is_fav(void);
+
 static int simple_entry_action(void *userdata, menu_entry_t *entry,
       size_t i, enum menu_action action)
 {
@@ -1345,6 +1356,26 @@ static int simple_entry_action(void *userdata, menu_entry_t *entry,
    {
       sm->keys       = true;
       sm->cycle_wait = SIMPLE_CYCLE_START;
+   }
+   /* A game's Favorite row turns it on and off */
+   if (     sm && sm->detail
+         && (action == MENU_ACTION_OK || action == MENU_ACTION_SELECT))
+   {
+      struct menu_state *menu_st = menu_state_get_ptr();
+      file_list_t *list          = menu_st->entries.list
+         ? MENU_LIST_GET_SELECTION(menu_st->entries.list, 0) : NULL;
+      if (     list && i < list->size
+            && string_is_equal(list->list[i].label,
+               MENU_ENUM_LABEL_ADD_TO_FAVORITES_PLAYLIST_STR))
+      {
+         int ret = 0;
+         if (sm->detail_fav)
+            menu_cbs_simple_favorite_remove();
+         else
+            ret = generic_menu_entry_action(userdata, entry, i, action);
+         sm->detail_fav = simple_detail_is_fav();
+         return ret;
+      }
    }
    /* Systems' grid: up and down a row of cards, left and right across */
    if (sm && sm->systems && i >= sm->card_from && i < sm->card_end)
@@ -1898,6 +1929,7 @@ static void simple_home_counts(simple_handle_t *sm)
 static void simple_covers_reset(simple_handle_t *sm)
 {
    unsigned k, c;
+   gfx_thumbnail_reset(&sm->detail_art);
    for (k = 0; k < SIMPLE_SHELVES; k++)
       for (c = 0; c < SIMPLE_SHELF_COVERS; c++)
          gfx_thumbnail_reset(&sm->covers[k][c].thumb);
@@ -2382,6 +2414,128 @@ static void simple_cards_find(simple_handle_t *sm, const file_list_t *list,
    free(data);
 }
 
+/* Whether the game a game's page is for is in Favorites */
+static bool simple_detail_is_fav(void)
+{
+   const struct playlist_entry *entry = NULL;
+   playlist_t *pl                     = playlist_get_cached();
+   menu_handle_t *menu                = menu_state_get_ptr()->driver_data;
+   if (!pl || !menu || !g_defaults.content_favorites)
+      return false;
+   playlist_get_index(pl, menu->rpl_entry_selection_ptr, &entry);
+   return entry && entry->path && *entry->path
+      && playlist_entry_exists(g_defaults.content_favorites, entry->path);
+}
+
+/* A game's page, as it opens: its name, system, last played, emulator
+ * and art */
+static void simple_detail_find(simple_handle_t *sm)
+{
+   char sys[32];
+   char played[24];
+   const char *art                    = "";
+   const char *name;
+   unsigned hash                      = 0;
+   settings_t *settings               = config_get_ptr();
+   struct menu_state *menu_st         = menu_state_get_ptr();
+   const struct playlist_entry *entry = NULL;
+   playlist_t *pl                     = playlist_get_cached();
+   menu_handle_t *menu                = menu_st->driver_data;
+   size_t idx                         = menu ? menu->rpl_entry_selection_ptr : 0;
+
+   sm->detail_title[0] = '\0';
+   sm->detail_sub[0]   = '\0';
+   sm->detail_core[0]  = '\0';
+   sys[0]              = '\0';
+   played[0]           = '\0';
+   if (pl && idx < playlist_size(pl))
+      playlist_get_index(pl, idx, &entry);
+   if (entry)
+   {
+      char *tags;
+      if (entry->label && *entry->label)
+         strlcpy(sm->detail_title, entry->label, sizeof(sm->detail_title));
+      else if (entry->path)
+      {
+         strlcpy(sm->detail_title, path_basename(entry->path),
+               sizeof(sm->detail_title));
+         path_remove_extension(sm->detail_title);
+      }
+      if ((tags = strstr(sm->detail_title, " (")) && tags != sm->detail_title)
+         *tags = '\0';
+      if (entry->db_name && *entry->db_name)
+         simple_sys_short(entry->db_name, 12, true, sys, sizeof(sys));
+      else if (simple_is_system_lpl(playlist_get_conf_path(pl)))
+         simple_sys_short(playlist_get_conf_path(pl), 12, true, sys,
+               sizeof(sys));
+      if (     settings->bools.content_runtime_log
+            || settings->bools.content_runtime_log_aggregate)
+      {
+         if (PLAYLIST_RUNTIME_STATUS(entry) == PLAYLIST_RUNTIME_UNKNOWN)
+            runtime_update_playlist(pl, idx);
+         playlist_get_index(pl, idx, &entry);
+         if (entry)
+            simple_played_note(entry, played, sizeof(played));
+      }
+      /* "Maker - System (Core - Version)": the core's own name */
+      if (     entry && entry->core_name && *entry->core_name
+            && !string_is_equal(entry->core_name, "DETECT"))
+      {
+         char core[NAME_MAX_LENGTH];
+         char *p;
+         const char *open = strchr(entry->core_name, '(');
+         strlcpy(core, open ? open + 1 : entry->core_name, sizeof(core));
+         if ((p = strchr(core, ')')))
+            *p = '\0';
+         if ((p = strstr(core, " - ")))
+            *p = '\0';
+         simple_upper(sm->detail_core, core, sizeof(sm->detail_core));
+      }
+      else
+         strlcpy(sm->detail_core, "NOT SET", sizeof(sm->detail_core));
+   }
+   /* "SNES · 2H AGO" */
+   strlcpy(sm->detail_sub, sys, sizeof(sm->detail_sub));
+   if (played[0] && !string_is_equal(played, "NEVER"))
+   {
+      if (sm->detail_sub[0])
+         strlcat(sm->detail_sub, " \xC2\xB7 ", sizeof(sm->detail_sub));
+      strlcat(sm->detail_sub, played, sizeof(sm->detail_sub));
+   }
+   sm->detail_fav = simple_detail_is_fav();
+
+   for (name = sm->detail_title; *name; name++)
+      hash = hash * 31 + (unsigned char)*name;
+   sm->detail_pick = hash % (sizeof(simple_band) / sizeof(simple_band[0]));
+
+   if (pl && entry)
+   {
+      gfx_thumbnail_path_data_t *data = gfx_thumbnail_path_init();
+      if (data)
+      {
+         gfx_thumbnail_set_system(data, menu_st->thumbnail_path_data
+               ? menu_st->thumbnail_path_data->system : "", pl);
+         if (     gfx_thumbnail_set_content_playlist(data, pl, idx)
+               && gfx_thumbnail_update_path(data, GFX_THUMBNAIL_RIGHT)
+               && path_is_valid(data->right_path))
+            art = data->right_path;
+         if (!string_is_equal(art, sm->detail_art_path))
+         {
+            strlcpy(sm->detail_art_path, art, sizeof(sm->detail_art_path));
+            gfx_thumbnail_reset(&sm->detail_art);
+         }
+         free(data);
+      }
+   }
+}
+
+/* The band of a game's page, in dp: about half the box's height */
+static float simple_detail_band(const simple_handle_t *sm)
+{
+   float h = simple_box_bottom(sm, sm->dims) / sm->scale;
+   return (float)(int)(h * 0.46f);
+}
+
 static void *simple_init(void **userdata, bool video_is_threaded)
 {
    simple_handle_t *sm  = NULL;
@@ -2396,6 +2550,7 @@ static void *simple_init(void **userdata, bool video_is_threaded)
       return NULL;
    }
    gfx_thumbnail_init_blank(&sm->art);
+   gfx_thumbnail_init_blank(&sm->detail_art);
    {
       unsigned k, c;
       for (k = 0; k < SIMPLE_SHELVES; k++)
@@ -2661,6 +2816,14 @@ static void simple_desc_layout(simple_handle_t *sm, unsigned dims)
       sm->desc_h     = (sm->games ? SIMPLE_GAMES_TITLE : SIMPLE_SYS_TITLE)
          * (sm->gamepad ? 0.6f : 1.0f) * sm->scale;
    }
+   /* A game's page: the rows start under its band */
+   if (sm->detail)
+   {
+      sm->desc_lines = 0;
+      sm->desc_h     = (simple_detail_band(sm) - sm->m->list_top) * sm->scale;
+      if (sm->desc_h < 0.0f)
+         sm->desc_h = 0.0f;
+   }
 }
 
 /* RetroArch's prompts ask for a second press; the card asks a question */
@@ -2778,6 +2941,8 @@ static void simple_set_page(simple_handle_t *sm, bool simple_layout)
             MENU_ENUM_LABEL_DEFERRED_SIMPLE_GAMES_LIST));
    sm->systems   = simple_layout && string_is_equal(label,
          MENU_ENUM_LABEL_PLAYLISTS_TAB_STR);
+   sm->detail    = simple_layout && string_is_equal(label,
+         MENU_ENUM_LABEL_DEFERRED_RPL_ENTRY_ACTIONS_STR);
    if (!simple_layout || sm->is_home)
       return;
    for (i = 0; i < ARRAY_SIZE(lists); i++)
@@ -3084,6 +3249,7 @@ static void simple_render(void *data, unsigned dims, bool is_idle)
    bool was_settings;
    bool was_games;
    bool was_systems;
+   bool was_detail;
    size_t depth;
 
    if (!sm)
@@ -3125,6 +3291,7 @@ static void simple_render(void *data, unsigned dims, bool is_idle)
    was_settings = sm->settings_page;
    was_games    = sm->games;
    was_systems  = sm->systems;
+   was_detail   = sm->detail;
    simple_set_page(sm, settings->uints.menu_layout == MENU_LAYOUT_SIMPLE);
    /* Systems' cards; the first takes focus when the page is opened, not
     * when it is come back to */
@@ -3161,6 +3328,22 @@ static void simple_render(void *data, unsigned dims, bool is_idle)
       && !sm->is_home && size && list->list[0].type == FILE_TYPE_RPL_ENTRY;
    if (sm->game_list)
       sm->full = false;
+   /* A game's page has Play first; with the game running it is the
+    * Game menu's, which is left alone */
+   sm->detail = sm->detail && size && string_is_equal(list->list[0].label,
+         MENU_ENUM_LABEL_RUN_STR);
+   if (sm->detail)
+   {
+      sm->full = false;
+      if (!was_detail)
+         simple_detail_find(sm);
+      gfx_thumbnail_reset_if_orphaned(&sm->detail_art);
+      if (     sm->detail_art_path[0]
+            && retro_atomic_load_acquire_int(&sm->detail_art.status)
+               == GFX_THUMBNAIL_STATUS_UNKNOWN)
+         gfx_thumbnail_request_file(sm->detail_art_path, &sm->detail_art,
+               settings->uints.gfx_thumbnail_upscale_threshold);
+   }
    simple_cycle(sm, !was_settings);
    simple_check_open(sm, menu_list, list);
    simple_desc_layout(sm, dims);
@@ -3341,6 +3524,8 @@ static size_t simple_crumb_parts(simple_handle_t *sm, bool *gap)
 
       if (i > 0 && i < first)
          continue;
+      if (sm->detail && i + 1 == size && size > 1)
+         continue;
       title[0] = '\0';
       if (i == 0 && simple_layout)
          strlcpy(title, "Home", sizeof(title));
@@ -3515,7 +3700,7 @@ static void simple_draw_header(simple_handle_t *sm, unsigned dims)
    float w        = sm->box_w;
    float x        = SIMPLE_GUTTER * s;
    float y        = sm->m->header_y * s;
-   bool art       = sm->is_home && sm->has_continue;
+   bool art       = (sm->is_home && sm->has_continue) || sm->detail;
    uint32_t color = art ? SIMPLE_COL_FG : SIMPLE_COL_MUTED;
 
    if (sm->is_home)
@@ -3529,6 +3714,9 @@ static void simple_draw_header(simple_handle_t *sm, unsigned dims)
    else
       simple_note(sm, crumb, x, y, dims, color, TEXT_ALIGN_LEFT);
    strlcpy(sm->crumb_now, crumb, sizeof(sm->crumb_now));
+   /* A game's page has its name below, large */
+   if (sm->detail)
+      return;
    if (sm->games || sm->game_list || sm->systems)
    {
       char count[32];
@@ -3741,6 +3929,59 @@ static void simple_draw_word(simple_handle_t *sm, enum simple_font fi,
    }
    simple_fit(sm, fi, word, max_w, fitted, sizeof(fitted));
    simple_text(sm, fi, fitted, x, centre, dims, color, TEXT_ALIGN_LEFT);
+}
+
+/* A game's page's row notes */
+static void simple_detail_note(const simple_handle_t *sm, const char *label,
+      char *s, size_t len)
+{
+   s[0] = '\0';
+   if (string_is_equal(label, MENU_ENUM_LABEL_RUN_STR) && !sm->gamepad)
+      strlcpy(s, "TAP TO PLAY", len);
+   else if (string_is_equal(label,
+            MENU_ENUM_LABEL_ADD_TO_FAVORITES_PLAYLIST_STR))
+      strlcpy(s, sm->detail_fav ? "ON" : "OFF", len);
+   else if (string_is_equal(label, MENU_ENUM_LABEL_SET_CORE_ASSOCIATION_STR))
+      strlcpy(s, sm->detail_core, len);
+}
+
+/* A game's band: its art, or colours, fading into the page; then its
+ * name and what is known of it */
+static void simple_draw_detail_band(simple_handle_t *sm,
+      gfx_display_t *p_disp, void *userdata, unsigned dims)
+{
+   float s        = sm->scale;
+   float x        = SIMPLE_GUTTER * s;
+   float band     = simple_detail_band(sm) * s;
+   float h1       = (float)(int)(band * 0.4f);
+   float sub_y    = band - (sm->gamepad ? 12.0f : 23.0f) * s;
+   float title_y  = sub_y - (sm->m->font[SIMPLE_FONT_TITLE] * 0.55f
+         + (sm->gamepad ? 6.0f : 12.0f)) * s;
+   uint32_t clear = SIMPLE_COL_BG & 0xFFFFFF00;
+   bool art       = !sm->art_off && sm->detail_art_path[0]
+      && retro_atomic_load_acquire_int(&sm->detail_art.status)
+         == GFX_THUMBNAIL_STATUS_AVAILABLE;
+   char fitted[NAME_MAX_LENGTH];
+
+   simple_band_back(sm, p_disp, userdata, dims, band,
+         simple_band[sm->detail_pick][0], simple_band[sm->detail_pick][1]);
+   if (art)
+   {
+      simple_tex_draw(sm, p_disp, userdata, dims, &sm->detail_art, 0.0f,
+            0.0f, sm->box_w, band - 2.0f, 0.3f);
+      simple_grad_quad(sm, p_disp, userdata, dims, 0.0f,
+            sm->m->header_y * 3.0f * s, clear | 0xCC, clear | 0xCC,
+            clear, clear);
+   }
+   simple_grad_quad(sm, p_disp, userdata, dims, h1, band - h1, clear,
+         clear, SIMPLE_COL_BG, SIMPLE_COL_BG);
+
+   simple_fit(sm, SIMPLE_FONT_TITLE, sm->detail_title,
+         sm->box_w - 2.0f * x, fitted, sizeof(fitted));
+   simple_text(sm, SIMPLE_FONT_TITLE, fitted, x, title_y, dims,
+         SIMPLE_COL_FG, TEXT_ALIGN_LEFT);
+   simple_note(sm, sm->detail_sub, x, sub_y, dims, SIMPLE_COL_MUTED,
+         TEXT_ALIGN_LEFT);
 }
 
 /* A Games row's note on the right */
@@ -4192,6 +4433,8 @@ static void simple_draw_rows(simple_handle_t *sm, gfx_display_t *p_disp,
          simple_home_note(sm, list->list[i].label, note, sizeof(note));
       else if (sm->games)
          simple_games_note(sm, list->list[i].label, note, sizeof(note));
+      else if (sm->detail)
+         simple_detail_note(sm, list->list[i].label, note, sizeof(note));
       else if (entry->value[0] && !string_is_equal(entry->value, "..."))
          simple_upper(note, entry->value, sizeof(note));
       else
@@ -4269,9 +4512,11 @@ static void simple_draw_rows(simple_handle_t *sm, gfx_display_t *p_disp,
                w - 2.0f * x - (note_w > 0.0f ? note_w + 16.0f * s : 0.0f),
                dims, (sm->opts_color && i < MENU_SIMPLE_COLOR_LAST)
                ? simple_accent[i]
-               : ((sm->games && (sm->games_empty || string_is_equal(
+               : (((sm->games && (sm->games_empty || string_is_equal(
                      list->list[i].label,
                      MENU_ENUM_LABEL_SIMPLE_GAMES_MORE_STR)))
+                  || (sm->detail && string_is_equal(list->list[i].label,
+                     MENU_ENUM_LABEL_DELETE_ENTRY_STR)))
                   ? SIMPLE_COL_MUTED : SIMPLE_COL_FG));
 
          if (i == sm->open_idx && simple_is_number(setting, entry->value))
@@ -4577,14 +4822,17 @@ static void simple_frame(void *data, video_frame_info_t *video_info)
       float line   = sm->scale < 1.0f ? 1.0f : sm->scale;
       float x      = SIMPLE_GUTTER * sm->scale;
       float rows_b = simple_rows_bottom(sm, dims);
-      simple_quad(sm, p_disp, userdata, dims, 0.0f, 0.0f, w, view_t,
-            SIMPLE_COL_BG);
+      if (sm->detail)
+         simple_draw_detail_band(sm, p_disp, userdata, dims);
+      else
+         simple_quad(sm, p_disp, userdata, dims, 0.0f, 0.0f, w, view_t,
+               SIMPLE_COL_BG);
       /* Games' and Systems' titles stand on their own, with no lines */
-      if (!sm->games && !sm->systems)
+      if (!sm->games && !sm->systems && !sm->detail)
          simple_quad(sm, p_disp, userdata, dims, x,
                sm->m->list_top * sm->scale, w - 2.0f * x, line,
                SIMPLE_COL_LINE);
-      if (sm->desc_h > 0.0f && !sm->games && !sm->systems)
+      if (sm->desc_h > 0.0f && !sm->games && !sm->systems && !sm->detail)
          simple_quad(sm, p_disp, userdata, dims, x, view_t, w - 2.0f * x, line,
                SIMPLE_COL_LINE);
       if (rows_b < box_b)

@@ -418,6 +418,9 @@ int menu_cbs_init_bind_title(menu_file_list_cbs_t *cbs,
 /* Answers the Simple layout's Keep Changes question */
 void menu_cbs_simple_keep_none(void);
 
+/* Takes the game a Simple game page is for out of Favorites */
+void menu_cbs_simple_favorite_remove(void);
+
 const char *menu_cbs_simple_name(const char *label);
 
 #ifdef HAVE_LIBRETRODB

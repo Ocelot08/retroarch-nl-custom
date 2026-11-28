@@ -5426,6 +5426,44 @@ static int menu_displaylist_parse_load_content_settings(
    return count;
 }
 
+/* A game's page in the Simple layout: Play, Favorite, Emulator,
+ * Information and Remove, of the rows RetroArch's settings left in */
+static void menu_displaylist_simple_game_rows(file_list_t *list)
+{
+   size_t i, j;
+   unsigned types[5];
+   size_t idxs[5];
+   bool found[5];
+   static const enum msg_hash_enums rows[5][2] = {
+      { MENU_ENUM_LABEL_RUN, MENU_ENUM_LABEL_VALUE_SIMPLE_NAME_PLAY },
+      { MENU_ENUM_LABEL_ADD_TO_FAVORITES_PLAYLIST,
+         MENU_ENUM_LABEL_VALUE_SIMPLE_NAME_FAVORITE },
+      { MENU_ENUM_LABEL_SET_CORE_ASSOCIATION,
+         MENU_ENUM_LABEL_VALUE_SIMPLE_NAME_EMULATOR },
+      { MENU_ENUM_LABEL_INFORMATION, MENU_ENUM_LABEL_VALUE_INFORMATION },
+      { MENU_ENUM_LABEL_DELETE_ENTRY, MENU_ENUM_LABEL_VALUE_SIMPLE_NAME_REMOVE }
+   };
+
+   for (j = 0; j < 5; j++)
+   {
+      found[j] = false;
+      for (i = 0; i < list->size; i++)
+         if (string_is_equal(list->list[i].label, msg_hash_to_str(rows[j][0])))
+         {
+            found[j] = true;
+            types[j] = list->list[i].type;
+            idxs[j]  = list->list[i].entry_idx;
+            break;
+         }
+   }
+   menu_entries_clear(list);
+   for (j = 0; j < 5; j++)
+      if (found[j])
+         menu_entries_append(list, msg_hash_to_str(rows[j][1]),
+               msg_hash_to_str(rows[j][0]), rows[j][0], types[j], 0,
+               idxs[j], NULL);
+}
+
 static int menu_displaylist_parse_horizontal_content_actions(
       menu_handle_t *menu, settings_t *settings, file_list_t *list)
 {
@@ -5663,6 +5701,9 @@ static int menu_displaylist_parse_horizontal_content_actions(
                msg_hash_to_str(MENU_ENUM_LABEL_VALUE_INFORMATION),
                MENU_ENUM_LABEL_INFORMATION_STR,
                MENU_ENUM_LABEL_INFORMATION, MENU_SETTING_ACTION, 0, 0, NULL);
+
+      if (settings->uints.menu_layout == MENU_LAYOUT_SIMPLE)
+         menu_displaylist_simple_game_rows(list);
    }
 
    return 0;

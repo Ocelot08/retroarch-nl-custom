@@ -9372,6 +9372,26 @@ static int action_ok_simple_alias(const char *path,
 #ifdef HAVE_CONFIGFILE
 /* Just for now: closing the game reads retroarch.cfg again, and a remap
  * file in use is not written with what was changed */
+void menu_cbs_simple_favorite_remove(void)
+{
+   const char *msg;
+   const struct playlist_entry *entry = NULL;
+   playlist_t *pl                     = playlist_get_cached();
+   playlist_t *favs                   = g_defaults.content_favorites;
+   menu_handle_t *menu                = menu_state_get_ptr()->driver_data;
+
+   if (!pl || !favs || !menu)
+      return;
+   playlist_get_index(pl, menu->rpl_entry_selection_ptr, &entry);
+   if (!entry || !entry->path || !*entry->path)
+      return;
+   playlist_delete_by_path(favs, entry->path);
+   playlist_write_file(favs);
+   msg = msg_hash_to_str(MENU_ENUM_LABEL_VALUE_SIMPLE_FAVORITE_REMOVED);
+   runloop_msg_queue_push(msg, strlen(msg), 1, 100, true, NULL,
+         MESSAGE_QUEUE_ICON_DEFAULT, MESSAGE_QUEUE_CATEGORY_INFO);
+}
+
 void menu_cbs_simple_keep_none(void)
 {
    settings_t *settings = config_get_ptr();
