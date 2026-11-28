@@ -121,6 +121,8 @@ bool android_animations_removed(void);
 #define SIMPLE_SHELF_DECAY    0.95f
 #define SIMPLE_SHELF_EASE     0.25f
 #define SIMPLE_SHELF_HEAD     48.0f
+#define SIMPLE_SHELF_ABOVE    8.0f         /* header line to covers */
+#define SIMPLE_SHELF_BELOW    14.0f        /* under the covers */
 #define SIMPLE_COVER_W        88.0f
 #define SIMPLE_COVER_H        118.0f
 #define SIMPLE_COVER_GAP      10.0f
@@ -144,8 +146,10 @@ bool android_animations_removed(void);
 #define SIMPLE_SYS_H          167.0f
 #define SIMPLE_SYS_GAP        10.0f
 #define SIMPLE_SYS_PAD        12.0f
-#define SIMPLE_SYS_TOP        8.0f         /* above the grid */
-#define SIMPLE_SYS_TITLE      50.0f
+/* Above the grid; with the title's room, the grid starts where Games'
+ * RECENT does */
+#define SIMPLE_SYS_TOP        24.0f
+#define SIMPLE_SYS_TITLE      SIMPLE_GAMES_TITLE
 #define SIMPLE_FAN            3
 #define SIMPLE_FAN_W          52.0f
 #define SIMPLE_FAN_H          70.0f
@@ -305,7 +309,6 @@ typedef struct simple_handle
    float shelf_track_v;
    unsigned n_systems;
    unsigned n_games;
-   unsigned n_favs;
    int64_t games_mtime;             /* of the newest list, when counted */
    unsigned games_lists;
    /* Lists still to count, a frame each so as not to hold the menu up */
@@ -1728,7 +1731,8 @@ static bool simple_is_block(const simple_handle_t *sm, size_t i)
 static float simple_games_row_h(const simple_handle_t *sm, size_t i)
 {
    if (simple_is_shelf(sm, i))
-      return (SIMPLE_SHELF_HEAD + SIMPLE_COVER_H) * simple_shelf_k(sm)
+      return (SIMPLE_SHELF_HEAD + SIMPLE_SHELF_ABOVE + SIMPLE_COVER_H
+            + SIMPLE_SHELF_BELOW) * simple_shelf_k(sm)
          * sm->scale;
    if (simple_is_start(sm, i))
       return (SIMPLE_SHELF_HEAD + SIMPLE_START_H) * simple_shelf_k(sm)
@@ -1849,7 +1853,8 @@ static void simple_shelf_touch(simple_handle_t *sm)
          if (!simple_is_shelf(sm, i))
             continue;
          simple_entry_rect(sm, i, &top, &h);
-         if (     py >= top + SIMPLE_SHELF_HEAD * simple_shelf_k(sm)
+         if (     py >= top + (SIMPLE_SHELF_HEAD + SIMPLE_SHELF_ABOVE)
+                  * simple_shelf_k(sm)
                * sm->scale && py < top + h)
          {
             int k               = sm->row_shelf[i];
@@ -2414,7 +2419,6 @@ static void simple_games_find(simple_handle_t *sm)
 
    simple_shelf_find(sm, 0, g_defaults.content_history, "history");
    simple_shelf_find(sm, 1, favs, "favorites");
-   sm->n_favs = favs ? (unsigned)playlist_size(favs) : 0;
 
    for (i = 0; lpls && i < lpls->size; i++)
    {
@@ -4055,33 +4059,14 @@ static void simple_draw_header(simple_handle_t *sm, unsigned dims)
          art ? SIMPLE_COL_FG : SIMPLE_COL_DIM, TEXT_ALIGN_RIGHT);
 }
 
-/* Games' title, and under it how many systems and favorites */
+/* Games' and Systems' titles */
 static void simple_draw_games_title(simple_handle_t *sm, unsigned dims)
 {
-   char sum[64];
-   float s   = sm->scale;
-   float x   = SIMPLE_GUTTER * s;
-   float top = sm->m->list_top * s;
-
-   if (sm->gamepad || sm->systems)
-   {
-      simple_text(sm, SIMPLE_FONT_TITLE, sm->systems ? msg_hash_to_str(
-               MENU_ENUM_LABEL_VALUE_SIMPLE_SYSTEMS) : "Games", x,
-            top + sm->desc_h * 0.5f, dims, SIMPLE_COL_FG, TEXT_ALIGN_LEFT);
-      return;
-   }
-   simple_text(sm, SIMPLE_FONT_TITLE, "Games", x, top + 18.0f * s,
-         dims, SIMPLE_COL_FG, TEXT_ALIGN_LEFT);
-   snprintf(sum, sizeof(sum), "%u SYSTEM%s", sm->n_systems,
-         sm->n_systems == 1 ? "" : "S");
-   if (sm->games_empty)
-      strlcpy(sum, "NO GAMES YET", sizeof(sum));
-   else if (sm->n_favs)
-      snprintf(sum + strlen(sum), sizeof(sum) - strlen(sum),
-            " \xC2\xB7 %u FAVORITE%s", sm->n_favs,
-            sm->n_favs == 1 ? "" : "S");
-   simple_note(sm, sum, x, top + 49.0f * s, dims, SIMPLE_COL_DIM,
-         TEXT_ALIGN_LEFT);
+   float s = sm->scale;
+   simple_text(sm, SIMPLE_FONT_TITLE, sm->systems ? msg_hash_to_str(
+            MENU_ENUM_LABEL_VALUE_SIMPLE_SYSTEMS) : "Games",
+         SIMPLE_GUTTER * s, sm->m->list_top * s + sm->desc_h * 0.5f, dims,
+         SIMPLE_COL_FG, TEXT_ALIGN_LEFT);
 }
 
 static void simple_draw_desc(simple_handle_t *sm, unsigned dims)
@@ -4459,14 +4444,14 @@ static void simple_draw_shelf(simple_handle_t *sm, gfx_display_t *p_disp,
    float head  = SIMPLE_SHELF_HEAD * k * s;
    float cw    = SIMPLE_COVER_W * k * s;
    float ch    = SIMPLE_COVER_H * k * s;
-   float y0    = top + head;
+   float y0    = top + head + SIMPLE_SHELF_ABOVE * k * s;
    float mid   = top + head * 0.65f;
 
    if (selected && (sm->gamepad || sm->keys))
       simple_ring(sm, p_disp, userdata, dims, x - 8.0f * s, top,
             w - 2.0f * (x - 8.0f * s), head);
    simple_note(sm, k_shelf ? "FAVORITES" : "RECENT", x, mid, dims,
-         SIMPLE_COL_MUTED, TEXT_ALIGN_LEFT);
+         sm->accent, TEXT_ALIGN_LEFT);
    simple_note(sm, "ALL \xE2\x86\x92", w - x, mid, dims, SIMPLE_COL_DIM,
          TEXT_ALIGN_RIGHT);
 
@@ -4661,7 +4646,7 @@ static bool simple_cover_at(const simple_handle_t *sm, float px, float py,
       if (!simple_is_shelf(sm, i))
          continue;
       simple_entry_rect(sm, i, &top, &h);
-      y0 = top + SIMPLE_SHELF_HEAD * k * s;
+      y0 = top + (SIMPLE_SHELF_HEAD + SIMPLE_SHELF_ABOVE) * k * s;
       {
          float ox = px - x + sm->shelf_x[sm->row_shelf[i]];
          if (py < y0 || py >= top + h || ox < 0.0f)

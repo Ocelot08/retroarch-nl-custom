@@ -149,10 +149,10 @@ names, most ending in a More or All row for the rest (below). RetroArch's
 own lists, and the More rows, are drawn in smaller type. On the Settings
 page a category's note names in turn the settings on its page, a moment
 later from row to row, fading out and in (at once with Android's "Remove
-animations"), and holds still after a touch. Games has its title, the
-number of systems and favorites, and the number of games (counted a list
-per frame, and again only when a list has changed). Recent and Favorites
-are shelves of covers under a header line; the line is the shelf's tap
+animations"), and holds still after a touch. Games has its title and the
+number of games (counted a list per frame, and again only when a list
+has changed). Recent and Favorites are shelves of covers under a header
+line in the highlight colour; the line is the shelf's tap
 target and focus stop, and opens its list. A shelf scrolls sideways: a
 swipe across its covers, with a flick carrying on, or left and right on
 its header, a cover at a time. It starts at its first cover when Games is
