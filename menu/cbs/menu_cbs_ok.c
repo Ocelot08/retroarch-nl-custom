@@ -9712,8 +9712,7 @@ static int action_ok_simple_more(const char *path,
          MENU_ENUM_LABEL_SIMPLE_SCREEN_MORE,
          MENU_ENUM_LABEL_SIMPLE_SOUND_MORE,
          MENU_ENUM_LABEL_SIMPLE_ACCOUNTS_MORE,
-         MENU_ENUM_LABEL_SIMPLE_GAMES_MORE,
-         MENU_ENUM_LABEL_SIMPLE_SYSTEMS_MORE
+         MENU_ENUM_LABEL_SIMPLE_GAMES_MORE
       };
       for (i = 0; i < ARRAY_SIZE(rows); i++)
          if (     menu_displaylist_simple_opens(rows[i])

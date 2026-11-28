@@ -9965,8 +9965,7 @@ static const enum msg_hash_enums simple_opens[] = {
    MENU_ENUM_LABEL_SIMPLE_SCREEN_MORE,
    MENU_ENUM_LABEL_SIMPLE_SOUND_MORE,
    MENU_ENUM_LABEL_SIMPLE_ACCOUNTS_MORE,
-   MENU_ENUM_LABEL_SIMPLE_GAMES_MORE,
-   MENU_ENUM_LABEL_SIMPLE_SYSTEMS_MORE
+   MENU_ENUM_LABEL_SIMPLE_GAMES_MORE
 };
 static unsigned simple_open = 0;
 
@@ -20559,32 +20558,17 @@ static bool menu_displaylist_ctl_internal(
                         MENU_ENUM_LABEL_NO_PLAYLISTS,
                         MENU_SETTING_NO_ITEM, 0, 0, NULL);
 
-               /* Simple: the systems first, then RetroArch's other rows
-                * and Edit Game Lists behind a More that opens in place */
+               /* Simple: the systems, then Edit Game Lists. RetroArch's
+                * other rows here are all on Games already. */
                if (     !is_horizontal
-                     && settings->uints.menu_layout == MENU_LAYOUT_SIMPLE)
-               {
+                     && settings->uints.menu_layout == MENU_LAYOUT_SIMPLE
+                     && !settings->bools.kiosk_mode_enable)
                   if (menu_entries_append(info->list,
-                           msg_hash_to_str(
-                              MENU_ENUM_LABEL_VALUE_SIMPLE_SYSTEMS_MORE),
-                           MENU_ENUM_LABEL_SIMPLE_SYSTEMS_MORE_STR,
-                           MENU_ENUM_LABEL_SIMPLE_SYSTEMS_MORE,
+                           msg_hash_to_str(MENU_ENUM_LABEL_VALUE_SIMPLE_NAME_CLEAN_UP),
+                           MENU_ENUM_LABEL_PLAYLIST_MANAGER_LIST_STR,
+                           MENU_ENUM_LABEL_PLAYLIST_MANAGER_LIST,
                            MENU_SETTING_ACTION, 0, 0, NULL))
                      count++;
-                  if (menu_displaylist_simple_is_open(
-                           MENU_ENUM_LABEL_SIMPLE_SYSTEMS_MORE))
-                  {
-                     count += menu_displaylist_parse_playlists_extra(
-                           info->list, settings);
-                     if (!settings->bools.kiosk_mode_enable)
-                        if (menu_entries_append(info->list,
-                                 msg_hash_to_str(MENU_ENUM_LABEL_VALUE_SIMPLE_NAME_CLEAN_UP),
-                                 MENU_ENUM_LABEL_PLAYLIST_MANAGER_LIST_STR,
-                                 MENU_ENUM_LABEL_PLAYLIST_MANAGER_LIST,
-                                 MENU_SETTING_ACTION, 0, 0, NULL))
-                           count++;
-                  }
-               }
 
                info->flags       |=  MD_FLAG_NEED_REFRESH
                                   |  MD_FLAG_NEED_PUSH;

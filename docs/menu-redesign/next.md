@@ -43,14 +43,12 @@ grey (`simple_art_draw`, `simple_band_fade`). Still to do:
 
 ## To decide
 
-1. Game Lists: hide Images, Netplay, Import Content, Contentless Cores and
-   Explore, which are elsewhere in Games?
-2. Is the right 40% of a row the right size for changing its value?
-3. Should Simple turn Use Camera Area on once only, rather than each time
+1. Is the right 40% of a row the right size for changing its value?
+2. Should Simple turn Use Camera Area on once only, rather than each time
    the layout changes from Classic?
-4. Highlight Color: is a colour of one's own wanted (a hex code), or whole
+3. Highlight Color: is a colour of one's own wanted (a hex code), or whole
    themes, as RGUI has?
-5. Should the labels inside More Downloads (Update Files, Settings) be grey,
+4. Should the labels inside More Downloads (Update Files, Settings) be grey,
    so that they do not look equal to it?
 
 ## Not tested

@@ -173,8 +173,8 @@ title and a grid of two cards a row, all the same height: a fan of the
 first games' covers, the system's name and its number of games, a list
 read a frame as cards come into view. Focus starts on the first card when
 the page is opened; the arrows move across the grid. RetroArch's other
-rows in that list (histories, Netplay, Import Content, the tabs) and Edit
-Game Lists are under the grid, behind a More that opens in place. Games'
+rows in that list (histories, Netplay, Import Content, the tabs) are all
+on Games already and are left out; Edit Game Lists is under the grid. Games'
 More opens in place too.
 With Show Box Art off, every cover is a name tile, game list rows are
 plain and system cards have no fan. A game's page (RetroArch's playlist
