@@ -1655,7 +1655,7 @@ static float simple_sys_off(const simple_handle_t *sm, size_t i)
    float row    = sm->m->list_row * s;
    float card   = (SIMPLE_SYS_H + SIMPLE_SYS_GAP) * k * s;
    size_t cards = sm->card_end - sm->card_from;
-   if (i <= sm->card_from)
+   if (i < sm->card_from)
       return (float)i * row;
    if (i < sm->card_end)
       return (float)sm->card_from * row + SIMPLE_SYS_TOP * k * s
@@ -4147,7 +4147,8 @@ static void simple_draw_detail_band(simple_handle_t *sm,
    float s        = sm->scale;
    float x        = SIMPLE_GUTTER * s;
    float band     = simple_detail_band(sm) * s;
-   float h1       = (float)(int)(band * 0.4f);
+   float h1       = (float)(int)(band * 0.3f);
+   float h2       = (float)(int)(band * 0.62f);
    float sub_y    = band - (sm->gamepad ? 12.0f : 23.0f) * s;
    float title_y  = sub_y - (sm->m->font[SIMPLE_FONT_TITLE] * 0.55f
          + (sm->gamepad ? 6.0f : 12.0f)) * s;
@@ -4167,13 +4168,37 @@ static void simple_draw_detail_band(simple_handle_t *sm,
             sm->m->header_y * 3.0f * s, clear | 0xCC, clear | 0xCC,
             clear, clear);
    }
-   simple_grad_quad(sm, p_disp, userdata, dims, h1, band - h1, clear,
-         clear, SIMPLE_COL_BG, SIMPLE_COL_BG);
+   /* Dark enough by the name for it to read on a bright cover */
+   simple_grad_quad(sm, p_disp, userdata, dims, h1, h2 - h1, clear,
+         clear, clear | 0xCC, clear | 0xCC);
+   simple_grad_quad(sm, p_disp, userdata, dims, h2, band - h2,
+         clear | 0xCC, clear | 0xCC, SIMPLE_COL_BG, SIMPLE_COL_BG);
 
-   simple_fit(sm, SIMPLE_FONT_TITLE, sm->detail_title,
-         sm->box_w - 2.0f * x, fitted, sizeof(fitted));
-   simple_text(sm, SIMPLE_FONT_TITLE, fitted, x, title_y, dims,
-         SIMPLE_COL_FG, TEXT_ALIGN_LEFT);
+   /* A long name takes a second line, above, then is cut short */
+   {
+      char text[NAME_MAX_LENGTH * 2];
+      float line_h = sm->m->font[SIMPLE_FONT_TITLE] * 1.05f * s;
+      unsigned n   = simple_wrap(sm, SIMPLE_FONT_TITLE, sm->detail_title,
+            sm->box_w - 2.0f * x, text, sizeof(text));
+      char *nl     = strchr(text, '\n');
+      if (n > 1 && nl)
+      {
+         char *q;
+         *nl = '\0';
+         simple_text(sm, SIMPLE_FONT_TITLE, text, x, title_y - line_h,
+               dims, SIMPLE_COL_FG, TEXT_ALIGN_LEFT);
+         for (q = nl + 1; *q; q++)
+            if (*q == '\n')
+               *q = ' ';
+         simple_fit(sm, SIMPLE_FONT_TITLE, nl + 1, sm->box_w - 2.0f * x,
+               fitted, sizeof(fitted));
+      }
+      else
+         simple_fit(sm, SIMPLE_FONT_TITLE, sm->detail_title,
+               sm->box_w - 2.0f * x, fitted, sizeof(fitted));
+      simple_text(sm, SIMPLE_FONT_TITLE, fitted, x, title_y, dims,
+            SIMPLE_COL_FG, TEXT_ALIGN_LEFT);
+   }
    simple_note(sm, sm->detail_sub, x, sub_y, dims, SIMPLE_COL_MUTED,
          TEXT_ALIGN_LEFT);
 }
@@ -4389,9 +4414,16 @@ static void simple_draw_game_row(simple_handle_t *sm, gfx_display_t *p_disp,
             TEXT_ALIGN_RIGHT);
    }
    {
-      /* One line, cut short: the list is read by its names' starts */
+      /* One line, cut short: the list is read by its names' starts,
+       * without "(USA)" */
       char fitted[NAME_MAX_LENGTH];
-      simple_fit(sm, SIMPLE_FONT_WORD, word,
+      char name[NAME_MAX_LENGTH];
+      char *tags;
+      strlcpy(name, word, sizeof(name));
+      if (     ((tags = strstr(name, " (")) && tags != name)
+            || ((tags = strstr(name, " [")) && tags != name))
+         *tags = '\0';
+      simple_fit(sm, SIMPLE_FONT_WORD, name,
             w - x - tx - (note_w > 0.0f ? note_w + 16.0f * s : 0.0f),
             fitted, sizeof(fitted));
       simple_text(sm, SIMPLE_FONT_WORD, fitted, tx, top + h * 0.5f, dims,
@@ -4429,6 +4461,10 @@ static void simple_draw_card_sys(simple_handle_t *sm, gfx_display_t *p_disp,
       float fx = cx + pad + (float)f * SIMPLE_FAN_STEP * k * s;
       float fw = SIMPLE_FAN_W * k * s;
       float fh = SIMPLE_FAN_H * k * s;
+      /* A line of the card's grey sets each cover off the one under it */
+      if (f > 0)
+         simple_quad(sm, p_disp, userdata, dims, fx - 2.0f * s, top + pad,
+               2.0f * s, fh, SIMPLE_COL_TILE);
       if (     mine && f < sc->n_art
             && retro_atomic_load_acquire_int(&sc->thumb[f].status)
                == GFX_THUMBNAIL_STATUS_AVAILABLE)
@@ -4646,7 +4682,7 @@ static void simple_draw_rows(simple_handle_t *sm, gfx_display_t *p_disp,
          rarch_setting_t *setting = sm->is_home ? NULL
             : simple_row_setting(list, i);
          float max_note = (w - 2.0f * x)
-            * (sm->settings_page ? 0.6f : 0.5f);
+            * ((sm->settings_page || sm->games) ? 0.6f : 0.5f);
          float note_w;
          bool choice    = note[0] && simple_is_choice(setting, entry->value);
          bool text      = setting && setting->type == ST_STRING;
