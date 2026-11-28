@@ -62,8 +62,7 @@ grey (`simple_art_draw`, `simple_band_fade`). Still to do:
   that starts down the page, and left and right in Gamepad Mode.
 - Game lists: covers and initials, last played with runtime logs on and
   off, and the short names in the breadcrumb.
-- Systems' grid: focus and the arrows in Gamepad Mode. Games' More in
-  place, with two rows or fewer (the test app has more).
+- Systems' grid: focus and the arrows in Gamepad Mode.
 - Show Box Art on Interface, and the pages with it off.
 - Games with no games, and with games but nothing played or favorited.
 - A game's page: the band with and without art, Play, Favorite on and

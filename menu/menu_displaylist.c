@@ -10042,15 +10042,8 @@ static unsigned simple_open_bit(enum msg_hash_enums more)
    return 0;
 }
 
-static unsigned menu_displaylist_simple_games_more(file_list_t *list,
-      settings_t *settings);
-
 bool menu_displaylist_simple_opens(enum msg_hash_enums more)
 {
-   /* Games' More opens in place with two rows or fewer; with more, it
-    * opens its page */
-   if (more == MENU_ENUM_LABEL_SIMPLE_GAMES_MORE)
-      return menu_displaylist_simple_games_more(NULL, config_get_ptr()) <= 2;
    return simple_open_bit(more) != 0;
 }
 
@@ -10249,12 +10242,12 @@ static unsigned menu_displaylist_simple_setup(file_list_t *list,
    return count;
 }
 
-/* What Games' More has; with no @list, how many */
+/* What Games' More has */
 static unsigned menu_displaylist_simple_games_more(file_list_t *list,
       settings_t *settings)
 {
    unsigned count = 0;
-   if (!list || menu_entries_append(list,
+   if (menu_entries_append(list,
             msg_hash_to_str(MENU_ENUM_LABEL_VALUE_SIMPLE_BROWSE_FILES),
             MENU_ENUM_LABEL_SIMPLE_BROWSE_FILES_STR,
             MENU_ENUM_LABEL_SIMPLE_BROWSE_FILES,
@@ -10265,7 +10258,7 @@ static unsigned menu_displaylist_simple_games_more(file_list_t *list,
 #endif
    {
       if (settings->bools.menu_show_load_core)
-         if (!list || menu_entries_append(list,
+         if (menu_entries_append(list,
                   msg_hash_to_str(MENU_ENUM_LABEL_VALUE_CORE_LIST),
                   MENU_ENUM_LABEL_CORE_LIST_STR,
                   MENU_ENUM_LABEL_CORE_LIST,
@@ -10274,7 +10267,7 @@ static unsigned menu_displaylist_simple_games_more(file_list_t *list,
    }
 #if defined(HAVE_LIBRETRODB)
    if (settings->bools.menu_content_show_explore)
-      if (!list || menu_entries_append(list,
+      if (menu_entries_append(list,
                msg_hash_to_str(MENU_ENUM_LABEL_VALUE_GOTO_EXPLORE),
                MENU_ENUM_LABEL_GOTO_EXPLORE_STR,
                MENU_ENUM_LABEL_GOTO_EXPLORE,
@@ -10284,7 +10277,7 @@ static unsigned menu_displaylist_simple_games_more(file_list_t *list,
 #if defined(HAVE_DYNAMIC)
    if (settings->uints.menu_content_show_contentless_cores
          != MENU_CONTENTLESS_CORES_DISPLAY_NONE)
-      if (!list || menu_entries_append(list,
+      if (menu_entries_append(list,
                msg_hash_to_str(MENU_ENUM_LABEL_VALUE_GOTO_CONTENTLESS_CORES),
                MENU_ENUM_LABEL_GOTO_CONTENTLESS_CORES_STR,
                MENU_ENUM_LABEL_GOTO_CONTENTLESS_CORES,
@@ -10293,7 +10286,7 @@ static unsigned menu_displaylist_simple_games_more(file_list_t *list,
 #endif
 #if defined(HAVE_IMAGEVIEWER) || defined(HAVE_MENU)
    if (settings->bools.menu_content_show_images && g_defaults.image_history)
-      if (!list || menu_entries_append(list,
+      if (menu_entries_append(list,
                playlist_get_conf_path(g_defaults.image_history),
                MENU_ENUM_LABEL_GOTO_IMAGES_STR,
                MENU_ENUM_LABEL_GOTO_IMAGES,
@@ -10301,7 +10294,7 @@ static unsigned menu_displaylist_simple_games_more(file_list_t *list,
          count++;
 #endif
    if (settings->bools.menu_content_show_music && g_defaults.music_history)
-      if (!list || menu_entries_append(list,
+      if (menu_entries_append(list,
                playlist_get_conf_path(g_defaults.music_history),
                MENU_ENUM_LABEL_GOTO_MUSIC_STR,
                MENU_ENUM_LABEL_GOTO_MUSIC,
@@ -10309,7 +10302,7 @@ static unsigned menu_displaylist_simple_games_more(file_list_t *list,
          count++;
 #if defined(HAVE_FFMPEG) || defined(HAVE_MPV) || defined(HAVE_WEBMPLAYER)
    if (settings->bools.menu_content_show_video && g_defaults.video_history)
-      if (!list || menu_entries_append(list,
+      if (menu_entries_append(list,
                playlist_get_conf_path(g_defaults.video_history),
                MENU_ENUM_LABEL_GOTO_VIDEO_STR,
                MENU_ENUM_LABEL_GOTO_VIDEO,
@@ -10318,11 +10311,11 @@ static unsigned menu_displaylist_simple_games_more(file_list_t *list,
 #endif
 #ifdef HAVE_CDROM
    if (settings->bools.menu_show_load_disc)
-      if (!list || MENU_DISPLAYLIST_PARSE_SETTINGS_ENUM(list,
+      if (MENU_DISPLAYLIST_PARSE_SETTINGS_ENUM(list,
                MENU_ENUM_LABEL_LOAD_DISC, PARSE_ACTION, false) == 0)
          count++;
    if (settings->bools.menu_show_dump_disc)
-      if (!list || MENU_DISPLAYLIST_PARSE_SETTINGS_ENUM(list,
+      if (MENU_DISPLAYLIST_PARSE_SETTINGS_ENUM(list,
                MENU_ENUM_LABEL_DUMP_DISC, PARSE_ACTION, false) == 0)
          count++;
 #endif
@@ -10425,10 +10418,8 @@ unsigned menu_displaylist_build_list(
                         rows[i][1], MENU_SETTING_ACTION, 0, 0, NULL))
                   count++;
             }
-            /* The simple driver opens a short More in place */
-            if (     menu_displaylist_simple_opens(
-                        MENU_ENUM_LABEL_SIMPLE_GAMES_MORE)
-                  && menu_displaylist_simple_is_open(
+            /* The simple driver opens More in place */
+            if (     menu_displaylist_simple_is_open(
                         MENU_ENUM_LABEL_SIMPLE_GAMES_MORE)
                   && string_is_equal(menu_driver_ident(), "simple"))
                count += menu_displaylist_simple_games_more(list, settings);
