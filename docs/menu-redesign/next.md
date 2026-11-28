@@ -62,8 +62,9 @@ grey (`simple_art_draw`, `simple_band_fade`). Still to do:
   that starts down the page, and left and right in Gamepad Mode.
 - Game lists: covers and initials, last played with runtime logs on and
   off, and the short names in the breadcrumb.
-- Systems' grid: the fans, focus and the arrows in Gamepad Mode, taps on
-  either card, and RetroArch's rows above the grid (see To decide, 1).
+- Systems' grid: focus and the arrows in Gamepad Mode, and its More
+  opening in place. Games' More in place, with two rows or fewer.
+- Rounded corners: not yet seen on the phone.
 - Show Box Art on Interface, and the pages with it off.
 - Games with no games, and with games but nothing played or favorited.
 - A game's page: the band with and without art, Play, Favorite on and

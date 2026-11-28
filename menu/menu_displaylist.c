@@ -5849,6 +5849,126 @@ static bool menu_history_in_main_menu(const char *menu_ident,
          || (!strcmp(menu_ident, "xmb") && !settings->bools.menu_xmb_show_horizontal_list);
 }
 
+/* The rows above a list of playlists: histories, Favorites, Netplay,
+ * Import Content and the tabs */
+static unsigned menu_displaylist_parse_playlists_extra(
+      file_list_t *info_list, settings_t *settings)
+{
+   unsigned count         = 0;
+   const char *menu_ident = menu_driver_ident();
+   bool show_add_content  = (settings->uints.menu_content_show_add_entry ==
+         MENU_ADD_CONTENT_ENTRY_DISPLAY_PLAYLISTS_TAB);
+   bool show_netplay      = (settings->uints.menu_content_show_netplay ==
+         MENU_ADD_CONTENT_ENTRY_DISPLAY_PLAYLISTS_TAB);
+   bool show_history      = !menu_history_in_main_menu(menu_ident, settings);
+
+   if (show_history)
+   {
+      if (settings->bools.menu_content_show_favorites_first)
+      {
+         if (settings->bools.menu_content_show_favorites)
+            if (menu_entries_append(info_list,
+                     playlist_get_conf_path(g_defaults.content_favorites),
+                     MENU_ENUM_LABEL_GOTO_FAVORITES_STR,
+                     MENU_ENUM_LABEL_GOTO_FAVORITES,
+                     MENU_SETTING_ACTION, 0, 0, NULL))
+               count++;
+
+         if (settings->bools.menu_content_show_history && g_defaults.content_history)
+            if (menu_entries_append(info_list,
+                     playlist_get_conf_path(g_defaults.content_history),
+                     MENU_ENUM_LABEL_LOAD_CONTENT_HISTORY_STR,
+                     MENU_ENUM_LABEL_LOAD_CONTENT_HISTORY,
+                     MENU_SETTING_ACTION, 0, 0, NULL))
+               count++;
+      }
+      else
+      {
+         if (settings->bools.menu_content_show_history && g_defaults.content_history)
+            if (menu_entries_append(info_list,
+                     playlist_get_conf_path(g_defaults.content_history),
+                     MENU_ENUM_LABEL_LOAD_CONTENT_HISTORY_STR,
+                     MENU_ENUM_LABEL_LOAD_CONTENT_HISTORY,
+                     MENU_SETTING_ACTION, 0, 0, NULL))
+               count++;
+
+         if (settings->bools.menu_content_show_favorites)
+            if (menu_entries_append(info_list,
+                     playlist_get_conf_path(g_defaults.content_favorites),
+                     MENU_ENUM_LABEL_GOTO_FAVORITES_STR,
+                     MENU_ENUM_LABEL_GOTO_FAVORITES,
+                     MENU_SETTING_ACTION, 0, 0, NULL))
+               count++;
+      }
+   }
+
+#if defined(HAVE_IMAGEVIEWER) || defined(HAVE_MENU)
+   if (settings->bools.menu_content_show_images && g_defaults.image_history)
+      if (menu_entries_append(info_list,
+               playlist_get_conf_path(g_defaults.image_history),
+               MENU_ENUM_LABEL_GOTO_IMAGES_STR,
+               MENU_ENUM_LABEL_GOTO_IMAGES,
+               MENU_SETTING_ACTION, 0, 0, NULL))
+         count++;
+#endif
+
+   if (settings->bools.menu_content_show_music && g_defaults.music_history)
+      if (menu_entries_append(info_list,
+               playlist_get_conf_path(g_defaults.music_history),
+               MENU_ENUM_LABEL_GOTO_MUSIC_STR,
+               MENU_ENUM_LABEL_GOTO_MUSIC,
+               MENU_SETTING_ACTION, 0, 0, NULL))
+         count++;
+
+#if defined(HAVE_FFMPEG) || defined(HAVE_MPV) || defined(HAVE_WEBMPLAYER)
+   if (settings->bools.menu_content_show_video && g_defaults.video_history)
+      if (menu_entries_append(info_list,
+               playlist_get_conf_path(g_defaults.video_history),
+               MENU_ENUM_LABEL_GOTO_VIDEO_STR,
+               MENU_ENUM_LABEL_GOTO_VIDEO,
+               MENU_SETTING_ACTION, 0, 0, NULL))
+         count++;
+#endif
+
+   if (show_netplay)
+      if (menu_entries_append(info_list,
+               msg_hash_to_str(MENU_ENUM_LABEL_VALUE_NETPLAY),
+               MENU_ENUM_LABEL_NETPLAY_STR,
+               MENU_ENUM_LABEL_NETPLAY,
+               MENU_SETTING_ACTION, 0, 0, NULL))
+         count++;
+
+   if (show_add_content)
+      if (menu_entries_append(info_list,
+               msg_hash_to_str(MENU_ENUM_LABEL_VALUE_ADD_CONTENT_LIST),
+               MENU_ENUM_LABEL_ADD_CONTENT_LIST_STR,
+               MENU_ENUM_LABEL_ADD_CONTENT_LIST,
+               MENU_SETTING_ACTION, 0, 0, NULL))
+         count++;
+
+#if defined(HAVE_DYNAMIC)
+   if (settings->uints.menu_content_show_contentless_cores !=
+         MENU_CONTENTLESS_CORES_DISPLAY_NONE)
+      if (menu_entries_append(info_list,
+               msg_hash_to_str(MENU_ENUM_LABEL_VALUE_GOTO_CONTENTLESS_CORES),
+               MENU_ENUM_LABEL_GOTO_CONTENTLESS_CORES_STR,
+               MENU_ENUM_LABEL_GOTO_CONTENTLESS_CORES,
+               MENU_CONTENTLESS_CORES_TAB, 0, 0, NULL))
+         count++;
+#endif
+
+#if defined(HAVE_LIBRETRODB)
+   if (settings->bools.menu_content_show_explore)
+      if (menu_entries_append(info_list,
+               msg_hash_to_str(MENU_ENUM_LABEL_VALUE_GOTO_EXPLORE),
+               MENU_ENUM_LABEL_GOTO_EXPLORE_STR,
+               MENU_ENUM_LABEL_GOTO_EXPLORE,
+               MENU_EXPLORE_TAB, 0, 0, NULL))
+         count++;
+#endif
+   return count;
+}
+
 static unsigned menu_displaylist_parse_playlists(
       file_list_t *info_list,
       unsigned type_default,
@@ -5877,120 +5997,10 @@ static unsigned menu_displaylist_parse_playlists(
       return count;
    }
 
-   if (!horizontal)
-   {
-      const char *menu_ident = menu_driver_ident();
-      bool show_add_content  = (settings->uints.menu_content_show_add_entry ==
-            MENU_ADD_CONTENT_ENTRY_DISPLAY_PLAYLISTS_TAB);
-      bool show_netplay      = (settings->uints.menu_content_show_netplay ==
-            MENU_ADD_CONTENT_ENTRY_DISPLAY_PLAYLISTS_TAB);
-      bool show_history      = !menu_history_in_main_menu(menu_ident, settings);
-
-      if (show_history)
-      {
-         if (settings->bools.menu_content_show_favorites_first)
-         {
-            if (settings->bools.menu_content_show_favorites)
-               if (menu_entries_append(info_list,
-                        playlist_get_conf_path(g_defaults.content_favorites),
-                        MENU_ENUM_LABEL_GOTO_FAVORITES_STR,
-                        MENU_ENUM_LABEL_GOTO_FAVORITES,
-                        MENU_SETTING_ACTION, 0, 0, NULL))
-                  count++;
-
-            if (settings->bools.menu_content_show_history && g_defaults.content_history)
-               if (menu_entries_append(info_list,
-                        playlist_get_conf_path(g_defaults.content_history),
-                        MENU_ENUM_LABEL_LOAD_CONTENT_HISTORY_STR,
-                        MENU_ENUM_LABEL_LOAD_CONTENT_HISTORY,
-                        MENU_SETTING_ACTION, 0, 0, NULL))
-                  count++;
-         }
-         else
-         {
-            if (settings->bools.menu_content_show_history && g_defaults.content_history)
-               if (menu_entries_append(info_list,
-                        playlist_get_conf_path(g_defaults.content_history),
-                        MENU_ENUM_LABEL_LOAD_CONTENT_HISTORY_STR,
-                        MENU_ENUM_LABEL_LOAD_CONTENT_HISTORY,
-                        MENU_SETTING_ACTION, 0, 0, NULL))
-                  count++;
-
-            if (settings->bools.menu_content_show_favorites)
-               if (menu_entries_append(info_list,
-                        playlist_get_conf_path(g_defaults.content_favorites),
-                        MENU_ENUM_LABEL_GOTO_FAVORITES_STR,
-                        MENU_ENUM_LABEL_GOTO_FAVORITES,
-                        MENU_SETTING_ACTION, 0, 0, NULL))
-                  count++;
-         }
-      }
-
-#if defined(HAVE_IMAGEVIEWER) || defined(HAVE_MENU)
-      if (settings->bools.menu_content_show_images && g_defaults.image_history)
-         if (menu_entries_append(info_list,
-                  playlist_get_conf_path(g_defaults.image_history),
-                  MENU_ENUM_LABEL_GOTO_IMAGES_STR,
-                  MENU_ENUM_LABEL_GOTO_IMAGES,
-                  MENU_SETTING_ACTION, 0, 0, NULL))
-            count++;
-#endif
-
-      if (settings->bools.menu_content_show_music && g_defaults.music_history)
-         if (menu_entries_append(info_list,
-                  playlist_get_conf_path(g_defaults.music_history),
-                  MENU_ENUM_LABEL_GOTO_MUSIC_STR,
-                  MENU_ENUM_LABEL_GOTO_MUSIC,
-                  MENU_SETTING_ACTION, 0, 0, NULL))
-            count++;
-
-#if defined(HAVE_FFMPEG) || defined(HAVE_MPV) || defined(HAVE_WEBMPLAYER)
-      if (settings->bools.menu_content_show_video && g_defaults.video_history)
-         if (menu_entries_append(info_list,
-                  playlist_get_conf_path(g_defaults.video_history),
-                  MENU_ENUM_LABEL_GOTO_VIDEO_STR,
-                  MENU_ENUM_LABEL_GOTO_VIDEO,
-                  MENU_SETTING_ACTION, 0, 0, NULL))
-            count++;
-#endif
-
-      if (show_netplay)
-         if (menu_entries_append(info_list,
-                  msg_hash_to_str(MENU_ENUM_LABEL_VALUE_NETPLAY),
-                  MENU_ENUM_LABEL_NETPLAY_STR,
-                  MENU_ENUM_LABEL_NETPLAY,
-                  MENU_SETTING_ACTION, 0, 0, NULL))
-            count++;
-
-      if (show_add_content)
-         if (menu_entries_append(info_list,
-                  msg_hash_to_str(MENU_ENUM_LABEL_VALUE_ADD_CONTENT_LIST),
-                  MENU_ENUM_LABEL_ADD_CONTENT_LIST_STR,
-                  MENU_ENUM_LABEL_ADD_CONTENT_LIST,
-                  MENU_SETTING_ACTION, 0, 0, NULL))
-            count++;
-
-#if defined(HAVE_DYNAMIC)
-      if (settings->uints.menu_content_show_contentless_cores !=
-            MENU_CONTENTLESS_CORES_DISPLAY_NONE)
-         if (menu_entries_append(info_list,
-                  msg_hash_to_str(MENU_ENUM_LABEL_VALUE_GOTO_CONTENTLESS_CORES),
-                  MENU_ENUM_LABEL_GOTO_CONTENTLESS_CORES_STR,
-                  MENU_ENUM_LABEL_GOTO_CONTENTLESS_CORES,
-                  MENU_CONTENTLESS_CORES_TAB, 0, 0, NULL))
-            count++;
-#endif
-
-#if defined(HAVE_LIBRETRODB)
-      if (settings->bools.menu_content_show_explore)
-         if (menu_entries_append(info_list,
-                  msg_hash_to_str(MENU_ENUM_LABEL_VALUE_GOTO_EXPLORE),
-                  MENU_ENUM_LABEL_GOTO_EXPLORE_STR,
-                  MENU_ENUM_LABEL_GOTO_EXPLORE,
-                  MENU_EXPLORE_TAB, 0, 0, NULL))
-            count++;
-#endif
-   }
+   /* The Simple layout has them below its systems, behind More */
+   if (     !horizontal
+         && settings->uints.menu_layout != MENU_LAYOUT_SIMPLE)
+      count += menu_displaylist_parse_playlists_extra(info_list, settings);
 
    if (horizontal)
    {
@@ -9954,7 +9964,9 @@ static const enum msg_hash_enums simple_opens[] = {
 #endif
    MENU_ENUM_LABEL_SIMPLE_SCREEN_MORE,
    MENU_ENUM_LABEL_SIMPLE_SOUND_MORE,
-   MENU_ENUM_LABEL_SIMPLE_ACCOUNTS_MORE
+   MENU_ENUM_LABEL_SIMPLE_ACCOUNTS_MORE,
+   MENU_ENUM_LABEL_SIMPLE_GAMES_MORE,
+   MENU_ENUM_LABEL_SIMPLE_SYSTEMS_MORE
 };
 static unsigned simple_open = 0;
 
@@ -10030,8 +10042,15 @@ static unsigned simple_open_bit(enum msg_hash_enums more)
    return 0;
 }
 
+static unsigned menu_displaylist_simple_games_more(file_list_t *list,
+      settings_t *settings);
+
 bool menu_displaylist_simple_opens(enum msg_hash_enums more)
 {
+   /* Games' More opens in place with two rows or fewer; with more, it
+    * opens its page */
+   if (more == MENU_ENUM_LABEL_SIMPLE_GAMES_MORE)
+      return menu_displaylist_simple_games_more(NULL, config_get_ptr()) <= 2;
    return simple_open_bit(more) != 0;
 }
 
@@ -10230,6 +10249,86 @@ static unsigned menu_displaylist_simple_setup(file_list_t *list,
    return count;
 }
 
+/* What Games' More has; with no @list, how many */
+static unsigned menu_displaylist_simple_games_more(file_list_t *list,
+      settings_t *settings)
+{
+   unsigned count = 0;
+   if (!list || menu_entries_append(list,
+            msg_hash_to_str(MENU_ENUM_LABEL_VALUE_SIMPLE_BROWSE_FILES),
+            MENU_ENUM_LABEL_SIMPLE_BROWSE_FILES_STR,
+            MENU_ENUM_LABEL_SIMPLE_BROWSE_FILES,
+            MENU_SETTING_ACTION, 0, 0, NULL))
+      count++;
+#ifndef HAVE_DYNAMIC
+   if (frontend_driver_has_fork())
+#endif
+   {
+      if (settings->bools.menu_show_load_core)
+         if (!list || menu_entries_append(list,
+                  msg_hash_to_str(MENU_ENUM_LABEL_VALUE_CORE_LIST),
+                  MENU_ENUM_LABEL_CORE_LIST_STR,
+                  MENU_ENUM_LABEL_CORE_LIST,
+                  MENU_SETTING_ACTION, 0, 0, NULL))
+            count++;
+   }
+#if defined(HAVE_LIBRETRODB)
+   if (settings->bools.menu_content_show_explore)
+      if (!list || menu_entries_append(list,
+               msg_hash_to_str(MENU_ENUM_LABEL_VALUE_GOTO_EXPLORE),
+               MENU_ENUM_LABEL_GOTO_EXPLORE_STR,
+               MENU_ENUM_LABEL_GOTO_EXPLORE,
+               MENU_EXPLORE_TAB, 0, 0, NULL))
+         count++;
+#endif
+#if defined(HAVE_DYNAMIC)
+   if (settings->uints.menu_content_show_contentless_cores
+         != MENU_CONTENTLESS_CORES_DISPLAY_NONE)
+      if (!list || menu_entries_append(list,
+               msg_hash_to_str(MENU_ENUM_LABEL_VALUE_GOTO_CONTENTLESS_CORES),
+               MENU_ENUM_LABEL_GOTO_CONTENTLESS_CORES_STR,
+               MENU_ENUM_LABEL_GOTO_CONTENTLESS_CORES,
+               MENU_CONTENTLESS_CORES_TAB, 0, 0, NULL))
+         count++;
+#endif
+#if defined(HAVE_IMAGEVIEWER) || defined(HAVE_MENU)
+   if (settings->bools.menu_content_show_images && g_defaults.image_history)
+      if (!list || menu_entries_append(list,
+               playlist_get_conf_path(g_defaults.image_history),
+               MENU_ENUM_LABEL_GOTO_IMAGES_STR,
+               MENU_ENUM_LABEL_GOTO_IMAGES,
+               MENU_SETTING_ACTION, 0, 0, NULL))
+         count++;
+#endif
+   if (settings->bools.menu_content_show_music && g_defaults.music_history)
+      if (!list || menu_entries_append(list,
+               playlist_get_conf_path(g_defaults.music_history),
+               MENU_ENUM_LABEL_GOTO_MUSIC_STR,
+               MENU_ENUM_LABEL_GOTO_MUSIC,
+               MENU_SETTING_ACTION, 0, 0, NULL))
+         count++;
+#if defined(HAVE_FFMPEG) || defined(HAVE_MPV) || defined(HAVE_WEBMPLAYER)
+   if (settings->bools.menu_content_show_video && g_defaults.video_history)
+      if (!list || menu_entries_append(list,
+               playlist_get_conf_path(g_defaults.video_history),
+               MENU_ENUM_LABEL_GOTO_VIDEO_STR,
+               MENU_ENUM_LABEL_GOTO_VIDEO,
+               MENU_SETTING_ACTION, 0, 0, NULL))
+         count++;
+#endif
+#ifdef HAVE_CDROM
+   if (settings->bools.menu_show_load_disc)
+      if (!list || MENU_DISPLAYLIST_PARSE_SETTINGS_ENUM(list,
+               MENU_ENUM_LABEL_LOAD_DISC, PARSE_ACTION, false) == 0)
+         count++;
+   if (settings->bools.menu_show_dump_disc)
+      if (!list || MENU_DISPLAYLIST_PARSE_SETTINGS_ENUM(list,
+               MENU_ENUM_LABEL_DUMP_DISC, PARSE_ACTION, false) == 0)
+         count++;
+#endif
+   return count;
+}
+
 /* Whether the playlist folder has a system's list, as the Systems list
  * counts them: not a history or Favorites */
 static bool menu_displaylist_simple_has_lists(settings_t *settings)
@@ -10326,81 +10425,17 @@ unsigned menu_displaylist_build_list(
                         rows[i][1], MENU_SETTING_ACTION, 0, 0, NULL))
                   count++;
             }
+            /* The simple driver opens a short More in place */
+            if (     menu_displaylist_simple_opens(
+                        MENU_ENUM_LABEL_SIMPLE_GAMES_MORE)
+                  && menu_displaylist_simple_is_open(
+                        MENU_ENUM_LABEL_SIMPLE_GAMES_MORE)
+                  && string_is_equal(menu_driver_ident(), "simple"))
+               count += menu_displaylist_simple_games_more(list, settings);
          }
          break;
       case DISPLAYLIST_SIMPLE_GAMES_MORE_LIST:
-         if (menu_entries_append(list,
-                  msg_hash_to_str(MENU_ENUM_LABEL_VALUE_SIMPLE_BROWSE_FILES),
-                  MENU_ENUM_LABEL_SIMPLE_BROWSE_FILES_STR,
-                  MENU_ENUM_LABEL_SIMPLE_BROWSE_FILES,
-                  MENU_SETTING_ACTION, 0, 0, NULL))
-            count++;
-#ifndef HAVE_DYNAMIC
-         if (frontend_driver_has_fork())
-#endif
-         {
-            if (settings->bools.menu_show_load_core)
-               if (menu_entries_append(list,
-                        msg_hash_to_str(MENU_ENUM_LABEL_VALUE_CORE_LIST),
-                        MENU_ENUM_LABEL_CORE_LIST_STR,
-                        MENU_ENUM_LABEL_CORE_LIST,
-                        MENU_SETTING_ACTION, 0, 0, NULL))
-                  count++;
-         }
-#if defined(HAVE_LIBRETRODB)
-         if (settings->bools.menu_content_show_explore)
-            if (menu_entries_append(list,
-                     msg_hash_to_str(MENU_ENUM_LABEL_VALUE_GOTO_EXPLORE),
-                     MENU_ENUM_LABEL_GOTO_EXPLORE_STR,
-                     MENU_ENUM_LABEL_GOTO_EXPLORE,
-                     MENU_EXPLORE_TAB, 0, 0, NULL))
-               count++;
-#endif
-#if defined(HAVE_DYNAMIC)
-         if (settings->uints.menu_content_show_contentless_cores
-               != MENU_CONTENTLESS_CORES_DISPLAY_NONE)
-            if (menu_entries_append(list,
-                     msg_hash_to_str(MENU_ENUM_LABEL_VALUE_GOTO_CONTENTLESS_CORES),
-                     MENU_ENUM_LABEL_GOTO_CONTENTLESS_CORES_STR,
-                     MENU_ENUM_LABEL_GOTO_CONTENTLESS_CORES,
-                     MENU_CONTENTLESS_CORES_TAB, 0, 0, NULL))
-               count++;
-#endif
-#if defined(HAVE_IMAGEVIEWER) || defined(HAVE_MENU)
-         if (settings->bools.menu_content_show_images && g_defaults.image_history)
-            if (menu_entries_append(list,
-                     playlist_get_conf_path(g_defaults.image_history),
-                     MENU_ENUM_LABEL_GOTO_IMAGES_STR,
-                     MENU_ENUM_LABEL_GOTO_IMAGES,
-                     MENU_SETTING_ACTION, 0, 0, NULL))
-               count++;
-#endif
-         if (settings->bools.menu_content_show_music && g_defaults.music_history)
-            if (menu_entries_append(list,
-                     playlist_get_conf_path(g_defaults.music_history),
-                     MENU_ENUM_LABEL_GOTO_MUSIC_STR,
-                     MENU_ENUM_LABEL_GOTO_MUSIC,
-                     MENU_SETTING_ACTION, 0, 0, NULL))
-               count++;
-#if defined(HAVE_FFMPEG) || defined(HAVE_MPV) || defined(HAVE_WEBMPLAYER)
-         if (settings->bools.menu_content_show_video && g_defaults.video_history)
-            if (menu_entries_append(list,
-                     playlist_get_conf_path(g_defaults.video_history),
-                     MENU_ENUM_LABEL_GOTO_VIDEO_STR,
-                     MENU_ENUM_LABEL_GOTO_VIDEO,
-                     MENU_SETTING_ACTION, 0, 0, NULL))
-               count++;
-#endif
-#ifdef HAVE_CDROM
-         if (settings->bools.menu_show_load_disc)
-            if (MENU_DISPLAYLIST_PARSE_SETTINGS_ENUM(list,
-                     MENU_ENUM_LABEL_LOAD_DISC, PARSE_ACTION, false) == 0)
-               count++;
-         if (settings->bools.menu_show_dump_disc)
-            if (MENU_DISPLAYLIST_PARSE_SETTINGS_ENUM(list,
-                     MENU_ENUM_LABEL_DUMP_DISC, PARSE_ACTION, false) == 0)
-               count++;
-#endif
+         count = menu_displaylist_simple_games_more(list, settings);
          break;
       case DISPLAYLIST_SIMPLE_KEEP_LIST:
          {
@@ -20533,15 +20568,32 @@ static bool menu_displaylist_ctl_internal(
                         MENU_ENUM_LABEL_NO_PLAYLISTS,
                         MENU_SETTING_NO_ITEM, 0, 0, NULL);
 
+               /* Simple: the systems first, then RetroArch's other rows
+                * and Edit Game Lists behind a More that opens in place */
                if (     !is_horizontal
-                     && settings->uints.menu_layout == MENU_LAYOUT_SIMPLE
-                     && !settings->bools.kiosk_mode_enable)
+                     && settings->uints.menu_layout == MENU_LAYOUT_SIMPLE)
+               {
                   if (menu_entries_append(info->list,
-                           msg_hash_to_str(MENU_ENUM_LABEL_VALUE_SIMPLE_NAME_CLEAN_UP),
-                           MENU_ENUM_LABEL_PLAYLIST_MANAGER_LIST_STR,
-                           MENU_ENUM_LABEL_PLAYLIST_MANAGER_LIST,
+                           msg_hash_to_str(
+                              MENU_ENUM_LABEL_VALUE_SIMPLE_SYSTEMS_MORE),
+                           MENU_ENUM_LABEL_SIMPLE_SYSTEMS_MORE_STR,
+                           MENU_ENUM_LABEL_SIMPLE_SYSTEMS_MORE,
                            MENU_SETTING_ACTION, 0, 0, NULL))
                      count++;
+                  if (menu_displaylist_simple_is_open(
+                           MENU_ENUM_LABEL_SIMPLE_SYSTEMS_MORE))
+                  {
+                     count += menu_displaylist_parse_playlists_extra(
+                           info->list, settings);
+                     if (!settings->bools.kiosk_mode_enable)
+                        if (menu_entries_append(info->list,
+                                 msg_hash_to_str(MENU_ENUM_LABEL_VALUE_SIMPLE_NAME_CLEAN_UP),
+                                 MENU_ENUM_LABEL_PLAYLIST_MANAGER_LIST_STR,
+                                 MENU_ENUM_LABEL_PLAYLIST_MANAGER_LIST,
+                                 MENU_SETTING_ACTION, 0, 0, NULL))
+                           count++;
+                  }
+               }
 
                info->flags       |=  MD_FLAG_NEED_REFRESH
                                   |  MD_FLAG_NEED_PUSH;

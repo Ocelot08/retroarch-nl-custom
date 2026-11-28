@@ -1277,6 +1277,7 @@ static bool simple_is_more(const char *label)
          string_is_equal(label, MENU_ENUM_LABEL_SIMPLE_ALL_SETTINGS_STR)
       || string_is_equal(label, MENU_ENUM_LABEL_SIMPLE_MORE_STR)
       || string_is_equal(label, MENU_ENUM_LABEL_SIMPLE_GAMES_MORE_STR)
+      || string_is_equal(label, MENU_ENUM_LABEL_SIMPLE_SYSTEMS_MORE_STR)
       || string_is_equal(label, MENU_ENUM_LABEL_SIMPLE_CONTROLS_MORE_STR)
       || string_is_equal(label, MENU_ENUM_LABEL_SIMPLE_SCREEN_MORE_STR)
       || string_is_equal(label, MENU_ENUM_LABEL_SIMPLE_SOUND_MORE_STR)
@@ -1955,14 +1956,16 @@ static void simple_entry_rect(const simple_handle_t *sm, size_t i,
    if (sm->games)
    {
       *top = m->list_top * s - sm->scroll_y + sm->desc_h
-         + simple_games_off(sm, i, i + 1);
+         + simple_games_off(sm, i, i + 1)
+         + (i >= sm->more_idx ? simple_more_gap(sm) : 0.0f);
       *h   = simple_games_row_h(sm, i);
       return;
    }
    if (sm->systems)
    {
       *top = m->list_top * s - sm->scroll_y + sm->desc_h
-         + simple_sys_off(sm, i);
+         + simple_sys_off(sm, i)
+         + (i >= sm->more_idx ? simple_more_gap(sm) : 0.0f);
       *h   = simple_is_card(sm, i)
          ? SIMPLE_SYS_H * simple_sys_k(sm) * s : m->list_row * s;
       return;
@@ -1998,11 +2001,13 @@ static void simple_scroll(simple_handle_t *sm, const file_list_t *list,
       - ((sm->heads && !sm->head_row[0]) ? sm->head_gap : 0.0f);
 
    if (sm->games)
-      extent = simple_games_off(sm, size, size);
+      extent = simple_games_off(sm, size, size)
+         + (sm->more_idx < size ? simple_more_gap(sm) : 0.0f);
    else if (sm->systems)
       extent = simple_sys_off(sm, size)
          - (sm->card_end == size && size > sm->card_from
-            ? SIMPLE_SYS_GAP * simple_sys_k(sm) * s : 0.0f);
+            ? SIMPLE_SYS_GAP * simple_sys_k(sm) * s : 0.0f)
+         + (sm->more_idx < size ? simple_more_gap(sm) : 0.0f);
    max = extent - (bottom - view_t);
    if (max < 0.0f)
       max = 0.0f;
@@ -3673,8 +3678,7 @@ static void simple_render(void *data, unsigned dims, bool is_idle)
                settings->uints.gfx_thumbnail_upscale_threshold);
    }
    sm->more_idx = size;
-   /* Games' More is a row like the others */
-   for (i = 0; i < size && !sm->games; i++)
+   for (i = 0; i < size; i++)
       if (simple_is_more(list->list[i].label))
       {
          menu_file_list_cbs_t *cbs = (menu_file_list_cbs_t*)
@@ -4332,8 +4336,6 @@ static void simple_games_note(const simple_handle_t *sm, const char *label,
             sm->n_systems == 1 ? "" : "S");
    else if (string_is_equal(label, MENU_ENUM_LABEL_SIMPLE_ADD_GAMES_STR))
       strlcpy(s, sm->scan_note, len);
-   else if (string_is_equal(label, MENU_ENUM_LABEL_SIMPLE_GAMES_MORE_STR))
-      strlcpy(s, "BROWSE FILES \xC2\xB7 LOAD CORE", len);
 }
 
 /* A focus ring around @x, @y, @w, @h: Gamepad Mode's, or a quiet one for
@@ -4879,9 +4881,7 @@ static void simple_draw_rows(simple_handle_t *sm, gfx_display_t *p_disp,
                w - 2.0f * x - (note_w > 0.0f ? note_w + 16.0f * s : 0.0f),
                dims, (sm->opts_color && i < MENU_SIMPLE_COLOR_LAST)
                ? simple_accent[i]
-               : (((sm->games && (sm->games_empty || string_is_equal(
-                     list->list[i].label,
-                     MENU_ENUM_LABEL_SIMPLE_GAMES_MORE_STR)))
+               : (((sm->games && sm->games_empty && i < sm->more_idx)
                   || (sm->detail && string_is_equal(list->list[i].label,
                      MENU_ENUM_LABEL_DELETE_ENTRY_STR)))
                   ? SIMPLE_COL_MUTED : SIMPLE_COL_FG));

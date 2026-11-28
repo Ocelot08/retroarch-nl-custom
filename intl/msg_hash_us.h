@@ -33470,6 +33470,14 @@ MSG_HASH(
    "Browse Files, Load Core, Explore, contentless cores, images, music, video and discs."
    )
 MSG_HASH(
+   MENU_ENUM_LABEL_VALUE_SIMPLE_SYSTEMS_MORE,
+   "More"
+   )
+MSG_HASH(
+   MENU_ENUM_SUBLABEL_SIMPLE_SYSTEMS_MORE,
+   "RetroArch's other lists and tabs, and Edit Game Lists."
+   )
+MSG_HASH(
    MENU_ENUM_LABEL_VALUE_SIMPLE_GAME_MENU,
    "Game Menu"
    )
