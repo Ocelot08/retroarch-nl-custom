@@ -128,6 +128,12 @@ bool android_animations_removed(void);
 #define SIMPLE_GAMES_TITLE    56.0f        /* the title, under the crumb */
 #define SIMPLE_TILE_LINES     4
 #define SIMPLE_START_H        123.0f       /* Add Folder, with no games */
+/* Corners' radii: covers, list rows' covers and system cards; and the
+ * mask's size in pixels */
+#define SIMPLE_R_COVER        4.0f
+#define SIMPLE_R_ROW          3.0f
+#define SIMPLE_R_CARD         10.0f
+#define SIMPLE_CORNER_TEX     32
 /* A game list's rows: a small cover at the left, in dp */
 #define SIMPLE_ROW_COVER_W    30.0f
 #define SIMPLE_ROW_COVER_H    40.0f
@@ -214,7 +220,8 @@ enum simple_op_kind
    SIMPLE_OP_GRAD,
    SIMPLE_OP_TEXT,
    SIMPLE_OP_ART,
-   SIMPLE_OP_COVER          /* font is the shelf, align the cover */
+   SIMPLE_OP_COVER,         /* font is the shelf, align the cover */
+   SIMPLE_OP_CORNER         /* font is which corner */
 };
 
 /* A cover on a shelf: its art, or its name where it has none */
@@ -275,6 +282,7 @@ typedef struct simple_handle
    simple_rec_t recs[2];
    simple_rec_t *rec;               /* being written, or NULL */
    gfx_thumbnail_t art;             /* the last game's, on Home */
+   uintptr_t corner_tex;            /* a rounded corner's mask */
    simple_cover_t covers[SIMPLE_SHELVES][SIMPLE_SHELF_COVERS];
    unsigned n_covers[SIMPLE_SHELVES];
    /* Each of the Games page's first rows' shelf, or -1 */
@@ -1070,6 +1078,109 @@ static void simple_cover_draw(simple_handle_t *sm, gfx_display_t *p_disp,
    simple_tex_draw(sm, p_disp, userdata, dims, t, x, y, w, h, 0.0f);
 }
 
+/* Corner @c (top left, top right, bottom left, bottom right) of a box
+ * at @x, @y, @r wide, in @color: what is outside its curve */
+static void simple_corner(simple_handle_t *sm, gfx_display_t *p_disp,
+      void *userdata, unsigned dims, unsigned c, float x, float y, float r,
+      uint32_t color)
+{
+   int i;
+   gfx_display_ctx_draw_t draw;
+   struct video_coords coords;
+   math_matrix_4x4 mymat;
+   float col[16];
+   float uv[8];
+   static const float base[8]        = { 0, 1, 1, 1, 0, 0, 1, 0 };
+   gfx_display_ctx_driver_t *dispctx = p_disp->dispctx;
+   const float *def                  = NULL;
+
+   if (!dispctx || !sm->corner_tex || r < 1.0f)
+      return;
+   if (sm->rec)
+      simple_rec_add(sm->rec, SIMPLE_OP_CORNER, x, y, r, r, &color, 1, c,
+            0, NULL);
+   if (dispctx->get_default_tex_coords)
+      def = dispctx->get_default_tex_coords();
+   if (!def)
+      def = base;
+   for (i = 0; i < 4; i++)
+   {
+      uv[i * 2]     = (c & 1) ? 1.0f - def[i * 2]     : def[i * 2];
+      uv[i * 2 + 1] = (c & 2) ? 1.0f - def[i * 2 + 1] : def[i * 2 + 1];
+      simple_color(col, i, color);
+   }
+   coords.vertices      = 4;
+   coords.vertex        = NULL;
+   coords.tex_coord     = uv;
+   coords.lut_tex_coord = NULL;
+   coords.color         = col;
+   draw.pos             = VIDEO_POS_PACK((int)(sm->left + x + 0.5f),
+         (int)VIDEO_SCALE_H(dims) - (int)(y + r + 0.5f));
+   draw.dims            = VIDEO_SCALE_PACK((unsigned)(r + 0.5f),
+         (unsigned)(r + 0.5f));
+   draw.coords          = &coords;
+   draw.matrix_data     = &mymat;
+   draw.texture         = sm->corner_tex;
+   draw.pipeline_id     = 0;
+   draw.scale_factor    = 1.0f;
+   draw.rotation        = 0.0f;
+   gfx_display_blend_begin(dispctx, userdata);
+   if (!dispctx->handles_transform)
+      gfx_display_rotate_z(p_disp, &mymat, 1.0f, 0.0f, userdata);
+   gfx_display_draw(dispctx, &draw, userdata, dims);
+   gfx_display_blend_end(dispctx, userdata);
+}
+
+/* Rounds a box @r dp in the corners, with @bg, the colour behind it */
+static void simple_round(simple_handle_t *sm, gfx_display_t *p_disp,
+      void *userdata, unsigned dims, float x, float y, float w, float h,
+      float r, uint32_t bg)
+{
+   r *= sm->scale;
+   if (r * 2.0f > w)
+      r = w * 0.5f;
+   if (r * 2.0f > h)
+      r = h * 0.5f;
+   r = (float)(int)(r + 0.5f);
+   simple_corner(sm, p_disp, userdata, dims, 0, x, y, r, bg);
+   simple_corner(sm, p_disp, userdata, dims, 1, x + w - r, y, r, bg);
+   simple_corner(sm, p_disp, userdata, dims, 2, x, y + h - r, r, bg);
+   simple_corner(sm, p_disp, userdata, dims, 3, x + w - r, y + h - r, r,
+         bg);
+}
+
+/* The mask: clear inside a quarter circle about its bottom right,
+ * the rest solid, smoothed along the curve */
+static void simple_corner_load(simple_handle_t *sm)
+{
+   int x, y;
+   struct texture_image ti;
+   const int n = SIMPLE_CORNER_TEX;
+   uint32_t *px;
+
+   if (sm->corner_tex)
+      video_driver_texture_unload(&sm->corner_tex);
+   sm->corner_tex = 0;
+   if (!(px = (uint32_t*)malloc(n * n * sizeof(*px))))
+      return;
+   for (y = 0; y < n; y++)
+      for (x = 0; x < n; x++)
+      {
+         float dx = (float)n - (float)x - 0.5f;
+         float dy = (float)n - (float)y - 0.5f;
+         float a  = (float)sqrt(dx * dx + dy * dy) - (float)n + 0.5f;
+         a        = a < 0.0f ? 0.0f : (a > 1.0f ? 1.0f : a);
+         px[y * n + x] = ((uint32_t)(a * 255.0f + 0.5f) << 24) | 0xFFFFFFu;
+      }
+   memset(&ti, 0, sizeof(ti));
+   ti.pixels        = px;
+   ti.width         = n;
+   ti.height        = n;
+   ti.supports_rgba = true;
+   video_driver_texture_load(&ti, TEXTURE_FILTER_LINEAR, &sm->corner_tex);
+   free(px);
+}
+
 /* Draws @r again @dx to the right, its alpha times @a */
 static void simple_replay(simple_handle_t *sm, gfx_display_t *p_disp,
       void *userdata, unsigned dims, const simple_rec_t *r, float dx,
@@ -1107,6 +1218,10 @@ static void simple_replay(simple_handle_t *sm, gfx_display_t *p_disp,
                simple_art_draw(sm, p_disp, userdata, dims, op->x, op->h);
                sm->art.alpha  = art_a;
             }
+            break;
+         case SIMPLE_OP_CORNER:
+            simple_corner(sm, p_disp, userdata, dims, op->font, op->x,
+                  op->y, op->w, simple_fade(op->c[0], a));
             break;
          case SIMPLE_OP_COVER:
             {
@@ -2805,6 +2920,7 @@ static void simple_context_reset(void *data, bool is_threaded)
    simple_set_box(sm, video_driver_get_output_dims());
    simple_set_metrics(sm);
    simple_fonts_load(sm, is_threaded);
+   simple_corner_load(sm);
    video_driver_monitor_reset();
 }
 
@@ -2814,6 +2930,9 @@ static void simple_context_destroy(void *data)
    if (!sm)
       return;
    simple_fonts_free(sm);
+   if (sm->corner_tex)
+      video_driver_texture_unload(&sm->corner_tex);
+   sm->corner_tex = 0;
    gfx_thumbnail_cancel_pending_requests();
    gfx_thumbnail_reset(&sm->art);
    simple_covers_reset(sm);
@@ -4370,6 +4489,8 @@ static void simple_draw_shelf(simple_handle_t *sm, gfx_display_t *p_disp,
          if (!cv->path[0] || status == GFX_THUMBNAIL_STATUS_MISSING)
             simple_draw_tile(sm, dims, cv, cx, y0, cw, ch);
       }
+      simple_round(sm, p_disp, userdata, dims, cx, y0, cw, ch,
+            SIMPLE_R_COVER * k, SIMPLE_COL_BG);
    }
 }
 
@@ -4407,6 +4528,9 @@ static void simple_draw_game_row(simple_handle_t *sm, gfx_display_t *p_disp,
          simple_text(sm, SIMPLE_FONT_FULL, ra->initial, x + cw * 0.5f,
                cy + ch * 0.5f, dims, SIMPLE_COL_MUTED, TEXT_ALIGN_CENTER);
    }
+   if (!sm->art_off)
+      simple_round(sm, p_disp, userdata, dims, x, cy, cw, ch,
+            SIMPLE_R_ROW * k, SIMPLE_COL_BG);
    if (mine && ra->note[0])
    {
       note_w = simple_note_width(sm, ra->note);
@@ -4453,6 +4577,8 @@ static void simple_draw_card_sys(simple_handle_t *sm, gfx_display_t *p_disp,
 
    simple_card_x(sm, i, &cx, &cw);
    simple_quad(sm, p_disp, userdata, dims, cx, top, cw, h, SIMPLE_COL_TILE);
+   simple_round(sm, p_disp, userdata, dims, cx, top, cw, h,
+         SIMPLE_R_CARD * k, SIMPLE_COL_BG);
    if (selected && (sm->gamepad || sm->keys))
       simple_ring(sm, p_disp, userdata, dims, cx, top, cw, h);
 
@@ -4473,6 +4599,8 @@ static void simple_draw_card_sys(simple_handle_t *sm, gfx_display_t *p_disp,
       else
          simple_quad(sm, p_disp, userdata, dims, fx, top + pad, fw, fh,
                SIMPLE_COL_FAN);
+      simple_round(sm, p_disp, userdata, dims, fx, top + pad, fw, fh,
+            SIMPLE_R_ROW * k, SIMPLE_COL_TILE);
       /* A line of the card's grey sets it off the cover under it */
       if (f + 1 < n_fan)
          simple_quad(sm, p_disp, userdata, dims, fx + fw, top + pad,
