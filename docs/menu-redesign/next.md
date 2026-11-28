@@ -28,6 +28,7 @@ grey (`simple_art_draw`, `simple_band_fade`). Still to do:
 | The rest of "Keeping changes" in `ia-v2.md` | The question on Game Options, the banner, Ask Before Keeping Changes. Shaders and which controller a player uses are not asked about |
 | Box art beyond Home, the rest of the animation | See `plan.md` |
 | The rest of Quick Setup, and its words | See `quick-setup-plan.md` |
+| Games' START HERE copy | A placeholder in `msg_hash_us.h`, for Nick |
 
 ## Small fixes
 
@@ -59,6 +60,7 @@ grey (`simple_art_draw`, `simple_band_fade`). Still to do:
 - Systems' grid: the fans, focus and the arrows in Gamepad Mode, taps on
   either card, and RetroArch's rows above the grid (see To decide, 1).
 - Show Box Art on Interface, and the pages with it off.
+- Games with no games, and with games but nothing played or favorited.
 - Keep Changes? in Gamepad Mode, after a resume from its page, and with
   changed binds.
 - With Vulkan, a game, text being typed and prompts: the menu's pages were

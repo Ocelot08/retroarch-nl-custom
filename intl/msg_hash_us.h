@@ -33977,6 +33977,11 @@ MSG_HASH(
    MENU_ENUM_LABEL_VALUE_SIMPLE_HEAD_APPEARANCE,
    "Appearance"
    )
+/* Placeholder, for Nick to write */
+MSG_HASH(
+   MENU_ENUM_LABEL_VALUE_SIMPLE_START_HERE,
+   "Pick the folder where your games live. RetroArch finds them and sorts them by system."
+   )
 MSG_HASH(
    MENU_ENUM_LABEL_VALUE_OVERLAY_CUSTOM_BUTTONS,
    "Custom Buttons"

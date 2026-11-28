@@ -124,6 +124,7 @@ bool android_animations_removed(void);
 #define SIMPLE_SHELF_END      10.0f        /* above the rows below */
 #define SIMPLE_GAMES_TITLE    56.0f        /* the title, under the crumb */
 #define SIMPLE_TILE_LINES     4
+#define SIMPLE_START_H        123.0f       /* Add Folder, with no games */
 /* A game list's rows: a small cover at the left, in dp */
 #define SIMPLE_ROW_COVER_W    30.0f
 #define SIMPLE_ROW_COVER_H    40.0f
@@ -290,6 +291,7 @@ typedef struct simple_handle
    size_t pend_depth;
    unsigned pend_frames;
    bool games;                      /* the Games page */
+   bool games_empty;                /* no games: Add Folder leads */
    char scan_note[32];
    /* A list of games, each row with a cover, by row modulo their number */
    simple_row_art_t row_art[SIMPLE_ROW_ARTS];
@@ -1521,11 +1523,26 @@ static bool simple_is_shelf(const simple_handle_t *sm, size_t i)
    return sm->games && i < SIMPLE_SHELVES && sm->row_shelf[i] >= 0;
 }
 
+/* With no games, Add Folder under START HERE, with a line of copy */
+static bool simple_is_start(const simple_handle_t *sm, size_t i)
+{
+   return sm->games_empty && i == 0;
+}
+
+/* A shelf or the start: a heading line over a tall block */
+static bool simple_is_block(const simple_handle_t *sm, size_t i)
+{
+   return simple_is_shelf(sm, i) || simple_is_start(sm, i);
+}
+
 /* Height of Games row @i in pixels: a shelf's has its covers */
 static float simple_games_row_h(const simple_handle_t *sm, size_t i)
 {
    if (simple_is_shelf(sm, i))
       return (SIMPLE_SHELF_HEAD + SIMPLE_COVER_H) * simple_shelf_k(sm)
+         * sm->scale;
+   if (simple_is_start(sm, i))
+      return (SIMPLE_SHELF_HEAD + SIMPLE_START_H) * simple_shelf_k(sm)
          * sm->scale;
    return sm->m->list_row * sm->scale;
 }
@@ -1540,7 +1557,7 @@ static float simple_games_off(const simple_handle_t *sm, size_t i,
    for (j = 0; j < i; j++)
       y += simple_games_row_h(sm, j);
    for (j = 1; j <= i && j < end; j++)
-      if (!simple_is_shelf(sm, j) && simple_is_shelf(sm, j - 1))
+      if (!simple_is_block(sm, j) && simple_is_block(sm, j - 1))
          y += SIMPLE_SHELF_END * simple_shelf_k(sm) * sm->scale;
    return y;
 }
@@ -3183,6 +3200,8 @@ static void simple_render(void *data, unsigned dims, bool is_idle)
       ? sm->more_idx + 1 : size;
    simple_find_heads(sm, list);
    simple_find_shelves(sm, list);
+   sm->games_empty = sm->games && size && string_is_equal(
+         list->list[0].label, MENU_ENUM_LABEL_SIMPLE_ADD_GAMES_STR);
    for (i = 0; i < SIMPLE_SHELVES; i++)
    {
       unsigned c;
@@ -3264,9 +3283,11 @@ static void simple_render(void *data, unsigned dims, bool is_idle)
             simple_entry_rect(sm, i, &top, &h);
             if (y >= top && y < top + h)
             {
-               /* A shelf's covers are not its row */
-               if (     !simple_is_shelf(sm, i) || y < top
-                     + SIMPLE_SHELF_HEAD * simple_shelf_k(sm) * sm->scale)
+               /* A shelf's covers are not its row, nor START HERE */
+               float head = SIMPLE_SHELF_HEAD * simple_shelf_k(sm)
+                  * sm->scale;
+               if (     simple_is_shelf(sm, i) ? y < top + head
+                     : (!simple_is_start(sm, i) || y >= top + head))
                   menu_st->input_state.ptr = (unsigned)i;
                /* Two cards side by side share a top */
                if (simple_is_card(sm, i))
@@ -3548,7 +3569,9 @@ static void simple_draw_games_title(simple_handle_t *sm, unsigned dims)
          dims, SIMPLE_COL_FG, TEXT_ALIGN_LEFT);
    snprintf(sum, sizeof(sum), "%u SYSTEM%s", sm->n_systems,
          sm->n_systems == 1 ? "" : "S");
-   if (sm->n_favs)
+   if (sm->games_empty)
+      strlcpy(sum, "NO GAMES YET", sizeof(sum));
+   else if (sm->n_favs)
       snprintf(sum + strlen(sum), sizeof(sum) - strlen(sum),
             " \xC2\xB7 %u FAVORITE%s", sm->n_favs,
             sm->n_favs == 1 ? "" : "S");
@@ -3726,11 +3749,8 @@ static void simple_games_note(const simple_handle_t *sm, const char *label,
 {
    s[0] = '\0';
    if (string_is_equal(label, MENU_ENUM_LABEL_PLAYLISTS_TAB_STR))
-   {
-      if (sm->n_systems)
-         snprintf(s, len, "%u SYSTEM%s", sm->n_systems,
-               sm->n_systems == 1 ? "" : "S");
-   }
+      snprintf(s, len, "%u SYSTEM%s", sm->n_systems,
+            sm->n_systems == 1 ? "" : "S");
    else if (string_is_equal(label, MENU_ENUM_LABEL_SIMPLE_ADD_GAMES_STR))
       strlcpy(s, sm->scan_note, len);
    else if (string_is_equal(label, MENU_ENUM_LABEL_SIMPLE_GAMES_MORE_STR))
@@ -3797,6 +3817,50 @@ static void simple_draw_tile(simple_handle_t *sm, unsigned dims,
             sizeof(fitted));
       simple_note(sm, fitted, x + pad + 2.0f * s, y + h - 15.0f * k * s,
             dims, SIMPLE_COL_DIM, TEXT_ALIGN_LEFT);
+   }
+}
+
+/* With no games: START HERE over Add Folder and a line of copy, which
+ * together are the row's tap target and focus */
+static void simple_draw_start(simple_handle_t *sm, gfx_display_t *p_disp,
+      void *userdata, unsigned dims, float top, const char *word,
+      bool selected)
+{
+   char text[512];
+   char line[256];
+   unsigned r, lines;
+   const char *p;
+   float s      = sm->scale;
+   float k      = simple_shelf_k(sm);
+   float x      = SIMPLE_GUTTER * s;
+   float w      = sm->box_w;
+   float head   = SIMPLE_SHELF_HEAD * k * s;
+   float y0     = top + head;
+   float line_h = sm->m->font[SIMPLE_FONT_FULL] * 1.2f * s;
+
+   simple_note(sm, "START HERE", x, top + head * 0.65f, dims,
+         SIMPLE_COL_MUTED, TEXT_ALIGN_LEFT);
+   if (selected && (sm->gamepad || sm->keys))
+      simple_ring(sm, p_disp, userdata, dims, x - 8.0f * s, y0,
+            w - 2.0f * (x - 8.0f * s), SIMPLE_START_H * k * s);
+   simple_text(sm, SIMPLE_FONT_WORD, word, x, y0 + 25.0f * k * s, dims,
+         SIMPLE_COL_FG, TEXT_ALIGN_LEFT);
+   lines = simple_wrap(sm, SIMPLE_FONT_FULL,
+         msg_hash_to_str(MENU_ENUM_LABEL_VALUE_SIMPLE_START_HERE),
+         w - 2.0f * x, text, sizeof(text));
+   if (lines > (sm->gamepad ? 2u : 3u))
+      lines = sm->gamepad ? 2 : 3;
+   p = text;
+   for (r = 0; r < lines && *p; r++)
+   {
+      size_t n = strcspn(p, "\n");
+      strlcpy(line, p, MIN(n + 1, sizeof(line)));
+      simple_text(sm, SIMPLE_FONT_FULL, line, x,
+            y0 + 43.0f * k * s + ((float)r + 0.5f) * line_h, dims,
+            SIMPLE_COL_MUTED, TEXT_ALIGN_LEFT);
+      p += n;
+      if (*p)
+         p++;
    }
 }
 
@@ -4072,6 +4136,11 @@ static void simple_draw_rows(simple_handle_t *sm, gfx_display_t *p_disp,
          simple_draw_shelf(sm, p_disp, userdata, dims, i, top, selected);
          continue;
       }
+      if (simple_is_start(sm, i))
+      {
+         simple_draw_start(sm, p_disp, userdata, dims, top, word, selected);
+         continue;
+      }
       if (simple_is_card(sm, i))
       {
          simple_draw_card_sys(sm, p_disp, userdata, dims, i, top, h, word,
@@ -4103,7 +4172,7 @@ static void simple_draw_rows(simple_handle_t *sm, gfx_display_t *p_disp,
       /* Lines go between two rows of the same list or section. One that
        * stops too near the header's, which stays, would look double. */
       if (     !more && i > 0 && !head && i != sm->sub_from
-            && !simple_is_shelf(sm, i)
+            && !simple_is_block(sm, i)
             && (sm->is_home || top > view_t + 4.0f * s))
          simple_quad(sm, p_disp, userdata, dims, x, top, w - 2.0f * x, line,
                SIMPLE_COL_LINE);
@@ -4200,8 +4269,9 @@ static void simple_draw_rows(simple_handle_t *sm, gfx_display_t *p_disp,
                w - 2.0f * x - (note_w > 0.0f ? note_w + 16.0f * s : 0.0f),
                dims, (sm->opts_color && i < MENU_SIMPLE_COLOR_LAST)
                ? simple_accent[i]
-               : ((sm->games && string_is_equal(list->list[i].label,
-                     MENU_ENUM_LABEL_SIMPLE_GAMES_MORE_STR))
+               : ((sm->games && (sm->games_empty || string_is_equal(
+                     list->list[i].label,
+                     MENU_ENUM_LABEL_SIMPLE_GAMES_MORE_STR)))
                   ? SIMPLE_COL_MUTED : SIMPLE_COL_FG));
 
          if (i == sm->open_idx && simple_is_number(setting, entry->value))

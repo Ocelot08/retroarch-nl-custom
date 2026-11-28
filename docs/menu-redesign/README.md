@@ -156,7 +156,11 @@ are shelves of covers under a header line; the line is the shelf's tap
 target and focus stop, and opens its list. A cover opens its game's page
 (over the list); one without art shows its name and system. Under them
 are Systems, Add Folder
-(with when the newest list was written), Play Online and More. A list of
+(with when the newest list was written), Play Online and More. A shelf
+with no games is left out, and the rows move up. With no games at all,
+Add Folder leads under START HERE with a line of copy (a placeholder,
+`MENU_ENUM_LABEL_VALUE_SIMPLE_START_HERE`), and the rows under it are
+quieter. A list of
 games (any playlist, Recent and Favorites too) has rows in the large type
 with a small cover, or the name's first letter on a grey tile, and when
 the game was last played ("3D AGO", "NEVER") if runtime logs are on; a

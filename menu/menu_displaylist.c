@@ -10189,6 +10189,28 @@ static unsigned menu_displaylist_simple_setup(file_list_t *list,
    return count;
 }
 
+/* Whether the playlist folder has a system's list, as the Systems list
+ * counts them: not a history or Favorites */
+static bool menu_displaylist_simple_has_lists(settings_t *settings)
+{
+   size_t i;
+   bool found               = false;
+   struct string_list *lpls = dir_list_new(
+         settings->paths.directory_playlist, "lpl",
+         false, false, false, false);
+   for (i = 0; lpls && i < lpls->size && !found; i++)
+   {
+      const char *path = lpls->elems[i].data;
+      found = !string_ends_with_size(path, "_history.lpl", strlen(path),
+               STRLEN_CONST("_history.lpl"))
+         && !string_is_equal(path_basename(path),
+               FILE_PATH_CONTENT_FAVORITES);
+   }
+   if (lpls)
+      dir_list_free(lpls);
+   return found;
+}
+
 unsigned menu_displaylist_build_list(
       file_list_t *list,
       settings_t *settings,
@@ -10218,27 +10240,44 @@ unsigned menu_displaylist_build_list(
                   MENU_ENUM_LABEL_SIMPLE_GAMES_MORE },
             };
 
-            if (     settings->bools.menu_content_show_history
-                  && g_defaults.content_history)
+            /* Recent and Favorites only with a game in them. With no
+             * games anywhere, Add Folder leads. */
+            playlist_t *recent = g_defaults.content_history;
+            playlist_t *favs   = g_defaults.content_favorites;
+            bool any_recent    = recent && playlist_size(recent) > 0;
+            bool any_favs      = favs && playlist_size(favs) > 0;
+            bool add_first     = !any_recent && !any_favs
+               && !settings->bools.kiosk_mode_enable
+               && !menu_displaylist_simple_has_lists(settings);
+
+            if (settings->bools.menu_content_show_history && any_recent)
                if (menu_entries_append(list,
-                        playlist_get_conf_path(g_defaults.content_history),
+                        playlist_get_conf_path(recent),
                         MENU_ENUM_LABEL_LOAD_CONTENT_HISTORY_STR,
                         MENU_ENUM_LABEL_LOAD_CONTENT_HISTORY,
                         MENU_SETTING_ACTION, 0, 0, NULL))
                   count++;
 
-            if (settings->bools.menu_content_show_favorites)
+            if (settings->bools.menu_content_show_favorites && any_favs)
                if (menu_entries_append(list,
-                        playlist_get_conf_path(g_defaults.content_favorites),
+                        playlist_get_conf_path(favs),
                         MENU_ENUM_LABEL_GOTO_FAVORITES_STR,
                         MENU_ENUM_LABEL_GOTO_FAVORITES,
+                        MENU_SETTING_ACTION, 0, 0, NULL))
+                  count++;
+
+            if (add_first)
+               if (menu_entries_append(list,
+                        msg_hash_to_str(MENU_ENUM_LABEL_VALUE_SIMPLE_ADD_GAMES),
+                        MENU_ENUM_LABEL_SIMPLE_ADD_GAMES_STR,
+                        MENU_ENUM_LABEL_SIMPLE_ADD_GAMES,
                         MENU_SETTING_ACTION, 0, 0, NULL))
                   count++;
 
             for (i = 0; i < ARRAY_SIZE(rows); i++)
             {
                if (     rows[i][1] == MENU_ENUM_LABEL_SIMPLE_ADD_GAMES
-                     && settings->bools.kiosk_mode_enable)
+                     && (settings->bools.kiosk_mode_enable || add_first))
                   continue;
                if (menu_entries_append(list,
                         msg_hash_to_str(rows[i][0]),
