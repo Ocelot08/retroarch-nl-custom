@@ -54,6 +54,8 @@ grey (`simple_art_draw`, `simple_band_fade`). Still to do:
 - Games' shelves on the phone (built while it was not connected): covers
   with and without art, a cover's tap opening its game's page, the focus
   ring in Gamepad Mode, the game count, and a narrow box in landscape.
+- Game lists: covers and initials, last played with runtime logs on and
+  off, and the short names in the breadcrumb.
 
 - Keep Changes? in Gamepad Mode, after a resume from its page, and with
   changed binds.

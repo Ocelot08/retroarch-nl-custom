@@ -45,6 +45,7 @@
 #include "../../defaults.h"
 #include "../../paths.h"
 #include "../../playlist.h"
+#include "../../runtime_file.h"
 #include "../../runloop.h"
 #include "../../command.h"
 #include "../../input/input_driver.h"
@@ -122,6 +123,12 @@ bool android_animations_removed(void);
 #define SIMPLE_SHELF_END      10.0f        /* above the rows below */
 #define SIMPLE_GAMES_TITLE    56.0f        /* the title, under the crumb */
 #define SIMPLE_TILE_LINES     4
+/* A game list's rows: a small cover at the left, in dp */
+#define SIMPLE_ROW_COVER_W    30.0f
+#define SIMPLE_ROW_COVER_H    40.0f
+#define SIMPLE_ROW_TEXT_X     44.0f
+/* Rows in view at once, at most; more than a screen of them */
+#define SIMPLE_ROW_ARTS       32
 
 enum simple_font
 {
@@ -202,6 +209,16 @@ typedef struct
    char sys[32];
 } simple_cover_t;
 
+/* A game list's row in view: its cover, initial and last played */
+typedef struct
+{
+   gfx_thumbnail_t thumb;
+   size_t row;                      /* or (size_t)-1 */
+   char path[PATH_MAX_LENGTH];
+   char note[24];
+   char initial[8];
+} simple_row_art_t;
+
 typedef struct
 {
    float x, y, w, h;
@@ -248,6 +265,11 @@ typedef struct simple_handle
    unsigned pend_frames;
    bool games;                      /* the Games page */
    char scan_note[32];
+   /* A list of games, each row with a cover, by row modulo their number */
+   simple_row_art_t row_art[SIMPLE_ROW_ARTS];
+   const file_list_t *rows_list;
+   size_t rows_size;
+   bool game_list;
    font_data_impl_t fonts[SIMPLE_FONT_LAST];
    menu_entry_t entry;
    /* Main thread's own, for taps; entry above is the drawing thread's */
@@ -953,12 +975,23 @@ static void simple_art_draw(simple_handle_t *sm, gfx_display_t *p_disp,
          sm->box_w - x, h, 0.3f);
 }
 
-/* Cover @c of shelf @k's art, if it has come */
+/* Cover @c of shelf @k, or with @k past the shelves a list row's */
+static gfx_thumbnail_t *simple_cover_thumb(simple_handle_t *sm,
+      unsigned k, unsigned c)
+{
+   if (k < SIMPLE_SHELVES)
+      return c < SIMPLE_SHELF_COVERS ? &sm->covers[k][c].thumb : NULL;
+   return c < SIMPLE_ROW_ARTS ? &sm->row_art[c].thumb : NULL;
+}
+
+/* That cover's art, if it has come */
 static void simple_cover_draw(simple_handle_t *sm, gfx_display_t *p_disp,
       void *userdata, unsigned dims, unsigned k, unsigned c,
       float x, float y, float w, float h)
 {
-   gfx_thumbnail_t *t = &sm->covers[k][c].thumb;
+   gfx_thumbnail_t *t = simple_cover_thumb(sm, k, c);
+   if (!t)
+      return;
    if (     sm->rec && retro_atomic_load_acquire_int(&t->status)
          == GFX_THUMBNAIL_STATUS_AVAILABLE)
       simple_rec_add(sm->rec, SIMPLE_OP_COVER, x, y, w, h, NULL, 0, k, c,
@@ -1005,10 +1038,13 @@ static void simple_replay(simple_handle_t *sm, gfx_display_t *p_disp,
             }
             break;
          case SIMPLE_OP_COVER:
-            if (op->font < SIMPLE_SHELVES && op->align < SIMPLE_SHELF_COVERS)
             {
-               gfx_thumbnail_t *t = &sm->covers[op->font][op->align].thumb;
-               float cover_a      = t->alpha;
+               gfx_thumbnail_t *t = simple_cover_thumb(sm, op->font,
+                     op->align);
+               float cover_a;
+               if (!t)
+                  break;
+               cover_a            = t->alpha;
                t->alpha          *= a;
                simple_cover_draw(sm, p_disp, userdata, dims, op->font,
                      op->align, op->x, op->y, op->w, op->h);
@@ -1715,6 +1751,11 @@ static void simple_covers_reset(simple_handle_t *sm)
    for (k = 0; k < SIMPLE_SHELVES; k++)
       for (c = 0; c < SIMPLE_SHELF_COVERS; c++)
          gfx_thumbnail_reset(&sm->covers[k][c].thumb);
+   for (c = 0; c < SIMPLE_ROW_ARTS; c++)
+   {
+      gfx_thumbnail_reset(&sm->row_art[c].thumb);
+      sm->row_art[c].row = (size_t)-1;
+   }
 }
 
 /* "3D AGO": how long ago @secs was, with no space before the unit */
@@ -1726,8 +1767,12 @@ static void simple_ago(int64_t secs, char *s, size_t len)
       snprintf(s, len, "%uMIN AGO", (unsigned)(secs / 60));
    else if (secs < 86400)
       snprintf(s, len, "%uH AGO", (unsigned)(secs / 3600));
-   else if (secs < 60 * 86400)
+   else if (secs < 2 * 86400)
+      strlcpy(s, "YESTERDAY", len);
+   else if (secs < 7 * 86400)
       snprintf(s, len, "%uD AGO", (unsigned)(secs / 86400));
+   else if (secs < 60 * 86400)
+      snprintf(s, len, "%uW AGO", (unsigned)(secs / (7 * 86400)));
    else if (secs < 365 * 86400)
       snprintf(s, len, "%uMO AGO", (unsigned)(secs / (30 * 86400)));
    else
@@ -1960,6 +2005,121 @@ static void simple_pend_game(simple_handle_t *sm, menu_list_t *menu_list,
       simple_log("cover: game %u not in its list", (unsigned)sm->pend_game);
 }
 
+/* When @entry was last played, as "3D AGO", if the runtime logs say */
+static void simple_played_note(const struct playlist_entry *entry,
+      char *s, size_t len)
+{
+   struct tm when;
+   time_t then;
+   int64_t secs;
+
+   if (     PLAYLIST_RUNTIME_STATUS(entry) != PLAYLIST_RUNTIME_VALID
+         || !PLAYLIST_LAST_PLAYED_YEAR(entry))
+   {
+      strlcpy(s, "NEVER", len);
+      return;
+   }
+   memset(&when, 0, sizeof(when));
+   when.tm_year  = (int)PLAYLIST_LAST_PLAYED_YEAR(entry) - 1900;
+   when.tm_mon   = (int)PLAYLIST_LAST_PLAYED_MONTH(entry) - 1;
+   when.tm_mday  = (int)PLAYLIST_LAST_PLAYED_DAY(entry);
+   when.tm_hour  = (int)PLAYLIST_LAST_PLAYED_HOUR(entry);
+   when.tm_min   = (int)PLAYLIST_LAST_PLAYED_MINUTE(entry);
+   when.tm_sec   = (int)PLAYLIST_LAST_PLAYED_SECOND(entry);
+   when.tm_isdst = -1;
+   then          = mktime(&when);
+   secs          = (int64_t)(time(NULL) - then);
+   simple_ago(secs > 0 ? secs : 0, s, len);
+}
+
+/* The covers and notes of a game list's rows in view, found as they come
+ * into it: on the main thread, as reading runtime logs is file work */
+static void simple_rows_find(simple_handle_t *sm, const file_list_t *list,
+      float bottom)
+{
+   size_t i;
+   settings_t *settings            = config_get_ptr();
+   struct menu_state *menu_st      = menu_state_get_ptr();
+   playlist_t *pl                  = playlist_get_cached();
+   gfx_thumbnail_path_data_t *data = NULL;
+   size_t size                     = list ? list->size : 0;
+   bool runtime                    = settings->bools.content_runtime_log
+      || settings->bools.content_runtime_log_aggregate;
+
+   if (list != sm->rows_list || size != sm->rows_size)
+   {
+      for (i = 0; i < SIMPLE_ROW_ARTS; i++)
+      {
+         gfx_thumbnail_reset(&sm->row_art[i].thumb);
+         sm->row_art[i].row = (size_t)-1;
+      }
+      sm->rows_list = list;
+      sm->rows_size = size;
+   }
+   for (i = sm->first; i < size; i++)
+   {
+      float top, h;
+      const struct playlist_entry *entry = NULL;
+      simple_row_art_t *ra               = &sm->row_art[i % SIMPLE_ROW_ARTS];
+      const char *name                   = list->list[i].path;
+      size_t idx                         = list->list[i].entry_idx;
+
+      simple_entry_rect(sm, i, &top, &h);
+      if (top >= bottom)
+         break;
+      if (ra->row == i)
+      {
+         if (     ra->path[0] && retro_atomic_load_acquire_int(
+                  &ra->thumb.status) == GFX_THUMBNAIL_STATUS_UNKNOWN)
+            gfx_thumbnail_request_file(ra->path, &ra->thumb,
+                  settings->uints.gfx_thumbnail_upscale_threshold);
+         continue;
+      }
+      gfx_thumbnail_reset(&ra->thumb);
+      ra->row        = i;
+      ra->path[0]    = '\0';
+      ra->note[0]    = '\0';
+      ra->initial[0] = '\0';
+      if (name && *name)
+      {
+         size_t n = simple_utf8_len((unsigned char)*name);
+         if (n < sizeof(ra->initial) && n <= strlen(name))
+         {
+            memcpy(ra->initial, name, n);
+            ra->initial[n] = '\0';
+            if (n == 1 && *name >= 'a' && *name <= 'z')
+               ra->initial[0] = *name - 32;
+         }
+      }
+      if (     !pl || list->list[i].type != FILE_TYPE_RPL_ENTRY
+            || idx >= playlist_size(pl))
+         continue;
+      if (runtime)
+      {
+         playlist_get_index(pl, idx, &entry);
+         if (entry && PLAYLIST_RUNTIME_STATUS(entry)
+               == PLAYLIST_RUNTIME_UNKNOWN)
+            runtime_update_playlist(pl, idx);
+         playlist_get_index(pl, idx, &entry);
+         if (entry)
+            simple_played_note(entry, ra->note, sizeof(ra->note));
+      }
+      if (!data && !(data = gfx_thumbnail_path_init()))
+         continue;
+      gfx_thumbnail_set_system(data, menu_st->thumbnail_path_data
+            ? menu_st->thumbnail_path_data->system : "", pl);
+      if (     gfx_thumbnail_set_content_playlist(data, pl, idx)
+            && gfx_thumbnail_update_path(data, GFX_THUMBNAIL_RIGHT)
+            && path_is_valid(data->right_path))
+      {
+         strlcpy(ra->path, data->right_path, sizeof(ra->path));
+         gfx_thumbnail_request_file(ra->path, &ra->thumb,
+               settings->uints.gfx_thumbnail_upscale_threshold);
+      }
+   }
+   free(data);
+}
+
 static void *simple_init(void **userdata, bool video_is_threaded)
 {
    simple_handle_t *sm  = NULL;
@@ -1981,6 +2141,11 @@ static void *simple_init(void **userdata, bool video_is_threaded)
          sm->row_shelf[k] = -1;
          for (c = 0; c < SIMPLE_SHELF_COVERS; c++)
             gfx_thumbnail_init_blank(&sm->covers[k][c].thumb);
+      }
+      for (c = 0; c < SIMPLE_ROW_ARTS; c++)
+      {
+         gfx_thumbnail_init_blank(&sm->row_art[c].thumb);
+         sm->row_art[c].row = (size_t)-1;
       }
    }
    gfx_thumbnail_set_fade_duration(-1.0f);
@@ -2692,6 +2857,11 @@ static void simple_render(void *data, unsigned dims, bool is_idle)
       simple_games_find(sm);
    if (sm->games)
       simple_games_count_step(sm);
+   /* A list of games, of any playlist: rows with covers, in large type */
+   sm->game_list = settings->uints.menu_layout == MENU_LAYOUT_SIMPLE
+      && !sm->is_home && size && list->list[0].type == FILE_TYPE_RPL_ENTRY;
+   if (sm->game_list)
+      sm->full = false;
    simple_cycle(sm, !was_settings);
    simple_check_open(sm, menu_list, list);
    simple_desc_layout(sm, dims);
@@ -2785,6 +2955,8 @@ static void simple_render(void *data, unsigned dims, bool is_idle)
    }
    else
       simple_scroll(sm, list, selection, bottom);
+   if (sm->game_list)
+      simple_rows_find(sm, list, bottom);
    menu_st->entries.begin = sm->first;
    p_disp->header_height  = (unsigned)simple_view_top(sm);
    /* The touch reader scales touches by this; unset, every tap is 0,0 */
@@ -2866,7 +3038,16 @@ static size_t simple_crumb_parts(simple_handle_t *sm, bool *gap)
          path_remove_extension(title);
       }
       else if (i == stack->size - 1)
+      {
          menu_entries_get_title(title, sizeof(title));
+         /* A system's list by its short name ("SNES") */
+         if (sm->game_list && strstr(title, " - "))
+         {
+            char full[NAME_MAX_LENGTH];
+            strlcpy(full, title, sizeof(full));
+            simple_sys_short(full, title, sizeof(title));
+         }
+      }
       else if (cbs && cbs->action_get_title)
          cbs->action_get_title(item->path, item->label, item->type,
                title, sizeof(title));
@@ -3030,13 +3211,13 @@ static void simple_draw_header(simple_handle_t *sm, unsigned dims)
    else
       simple_note(sm, crumb, x, y, dims, color, TEXT_ALIGN_LEFT);
    strlcpy(sm->crumb_now, crumb, sizeof(sm->crumb_now));
-   if (sm->games)
+   if (sm->games || sm->game_list)
    {
       char count[32];
-      if (!sm->games_counted)
+      unsigned n = sm->games ? sm->n_games : (unsigned)sm->rows_size;
+      if (sm->games && !sm->games_counted)
          return;
-      snprintf(count, sizeof(count), "%u GAME%s", sm->n_games,
-            sm->n_games == 1 ? "" : "S");
+      snprintf(count, sizeof(count), "%u GAME%s", n, n == 1 ? "" : "S");
       simple_note(sm, count, w - x, y, dims, SIMPLE_COL_DIM,
             TEXT_ALIGN_RIGHT);
       return;
@@ -3357,6 +3538,55 @@ static void simple_draw_shelf(simple_handle_t *sm, gfx_display_t *p_disp,
    }
 }
 
+/* A game list's row: its cover, or its initial on a tile, its name and
+ * when it was last played */
+static void simple_draw_game_row(simple_handle_t *sm, gfx_display_t *p_disp,
+      void *userdata, unsigned dims, size_t i, float top, float h,
+      const char *word)
+{
+   float s                = sm->scale;
+   float k                = sm->gamepad ? 0.7f : 1.0f;
+   float x                = SIMPLE_GUTTER * s;
+   float w                = sm->box_w;
+   float cw               = SIMPLE_ROW_COVER_W * k * s;
+   float ch               = SIMPLE_ROW_COVER_H * k * s;
+   float cy               = top + (h - ch) * 0.5f;
+   float tx               = x + SIMPLE_ROW_TEXT_X * k * s;
+   float note_w           = 0.0f;
+   simple_row_art_t *ra   = &sm->row_art[i % SIMPLE_ROW_ARTS];
+   bool mine              = ra->row == i;
+   int status             = mine
+      ? retro_atomic_load_acquire_int(&ra->thumb.status)
+      : GFX_THUMBNAIL_STATUS_UNKNOWN;
+
+   if (mine && ra->path[0] && status == GFX_THUMBNAIL_STATUS_AVAILABLE)
+      simple_cover_draw(sm, p_disp, userdata, dims, SIMPLE_SHELVES,
+            (unsigned)(i % SIMPLE_ROW_ARTS), x, cy, cw, ch);
+   else
+   {
+      simple_quad(sm, p_disp, userdata, dims, x, cy, cw, ch,
+            SIMPLE_COL_TILE);
+      if (mine && (!ra->path[0] || status == GFX_THUMBNAIL_STATUS_MISSING))
+         simple_text(sm, SIMPLE_FONT_FULL, ra->initial, x + cw * 0.5f,
+               cy + ch * 0.5f, dims, SIMPLE_COL_MUTED, TEXT_ALIGN_CENTER);
+   }
+   if (mine && ra->note[0])
+   {
+      note_w = simple_note_width(sm, ra->note);
+      simple_note(sm, ra->note, w - x, top + h * 0.5f, dims, SIMPLE_COL_DIM,
+            TEXT_ALIGN_RIGHT);
+   }
+   {
+      /* One line, cut short: the list is read by its names' starts */
+      char fitted[NAME_MAX_LENGTH];
+      simple_fit(sm, SIMPLE_FONT_WORD, word,
+            w - x - tx - (note_w > 0.0f ? note_w + 16.0f * s : 0.0f),
+            fitted, sizeof(fitted));
+      simple_text(sm, SIMPLE_FONT_WORD, fitted, tx, top + h * 0.5f, dims,
+            SIMPLE_COL_FG, TEXT_ALIGN_LEFT);
+   }
+}
+
 /* The shelf cover under a tap, as its shelf's row and its game */
 static bool simple_cover_at(const simple_handle_t *sm, float px, float py,
       size_t *row, unsigned *cover)
@@ -3490,6 +3720,11 @@ static void simple_draw_rows(simple_handle_t *sm, gfx_display_t *p_disp,
          simple_upper(note, head, sizeof(note));
          simple_note(sm, note, x, top - sm->head_h * 0.35f, dims,
                sm->accent, TEXT_ALIGN_LEFT);
+      }
+      if (sm->game_list)
+      {
+         simple_draw_game_row(sm, p_disp, userdata, dims, i, top, h, word);
+         continue;
       }
 
       if (sm->is_home)

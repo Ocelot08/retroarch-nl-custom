@@ -155,7 +155,12 @@ are shelves of covers under a header line; the line is the shelf's tap
 target and focus stop, and opens its list. A cover opens its game's page
 (over the list); one without art shows its name and system. Under them
 are Systems (RetroArch's playlists, ending in Edit Game Lists), Add Folder
-(with when the newest list was written), Play Online and More. Downloads has
+(with when the newest list was written), Play Online and More. A list of
+games (any playlist, Recent and Favorites too) has rows in the large type
+with a small cover, or the name's first letter on a grey tile, and when
+the game was last played ("3D AGO", "NEVER") if runtime logs are on; a
+long name is cut short. A system's list is called by its short name in
+the breadcrumb ("SNES"), with its number of games. Downloads has
 headings over its groups, and its More row opens in place:
 the rest of the Online Updater, without what is already above. The
 breadcrumb shows the whole path; when it is too long, long names such as a
