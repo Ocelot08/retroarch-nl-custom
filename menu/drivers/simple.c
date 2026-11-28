@@ -4256,9 +4256,11 @@ static void simple_draw_detail_band(simple_handle_t *sm,
    float band     = simple_detail_band(sm) * s;
    float h1       = (float)(int)(band * 0.3f);
    float h2       = (float)(int)(band * 0.62f);
-   float sub_y    = band - (sm->gamepad ? 12.0f : 23.0f) * s;
-   float title_y  = sub_y - (sm->m->font[SIMPLE_FONT_TITLE] * 0.55f
-         + (sm->gamepad ? 6.0f : 12.0f)) * s;
+   /* As Home's Continue: the note above, the name under it */
+   float title_y  = band - (sm->gamepad ? 18.0f : 40.0f) * s;
+   float above    = (sm->m->font[SIMPLE_FONT_TITLE] * 0.55f
+         + (sm->gamepad ? 8.0f : 16.0f)) * s;
+   float sub_y    = title_y - above;
    uint32_t clear = SIMPLE_COL_BG & 0xFFFFFF00;
    bool art       = !sm->art_off && sm->detail_art_path[0]
       && retro_atomic_load_acquire_int(&sm->detail_art.status)
@@ -4294,6 +4296,7 @@ static void simple_draw_detail_band(simple_handle_t *sm,
          *nl = '\0';
          simple_text(sm, SIMPLE_FONT_TITLE, text, x, title_y - line_h,
                dims, SIMPLE_COL_FG, TEXT_ALIGN_LEFT);
+         sub_y -= line_h;
          for (q = nl + 1; *q; q++)
             if (*q == '\n')
                *q = ' ';
@@ -4306,7 +4309,7 @@ static void simple_draw_detail_band(simple_handle_t *sm,
       simple_text(sm, SIMPLE_FONT_TITLE, fitted, x, title_y, dims,
             SIMPLE_COL_FG, TEXT_ALIGN_LEFT);
    }
-   simple_note(sm, sm->detail_sub, x, sub_y, dims, SIMPLE_COL_MUTED,
+   simple_note(sm, sm->detail_sub, x, sub_y, dims, sm->accent,
          TEXT_ALIGN_LEFT);
 }
 
@@ -4767,6 +4770,9 @@ static void simple_draw_rows(simple_handle_t *sm, gfx_display_t *p_disp,
        * stops too near the header's, which stays, would look double. */
       if (     !more && i > 0 && !head && i != sm->sub_from
             && !simple_is_block(sm, i)
+            /* The first row after a grid or shelves starts a list */
+            && !(sm->systems && i == sm->card_end)
+            && !simple_is_block(sm, i - 1)
             && (sm->is_home || top > view_t + 4.0f * s))
          simple_quad(sm, p_disp, userdata, dims, x, top, w - 2.0f * x, line,
                SIMPLE_COL_LINE);
