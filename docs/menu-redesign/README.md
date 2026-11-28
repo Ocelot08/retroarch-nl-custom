@@ -154,13 +154,19 @@ per frame, and again only when a list has changed). Recent and Favorites
 are shelves of covers under a header line; the line is the shelf's tap
 target and focus stop, and opens its list. A cover opens its game's page
 (over the list); one without art shows its name and system. Under them
-are Systems (RetroArch's playlists, ending in Edit Game Lists), Add Folder
+are Systems, Add Folder
 (with when the newest list was written), Play Online and More. A list of
 games (any playlist, Recent and Favorites too) has rows in the large type
 with a small cover, or the name's first letter on a grey tile, and when
 the game was last played ("3D AGO", "NEVER") if runtime logs are on; a
 long name is cut short. A system's list is called by its short name in
-the breadcrumb ("SNES"), with its number of games. Downloads has
+the breadcrumb ("SNES"), with its number of games. Systems has its
+title and a grid of two cards a row, all the same height: a fan of the
+first games' covers, the system's name and its number of games, a list
+read a frame as cards come into view. Focus starts on the first card when
+the page is opened; the arrows move across the grid. RetroArch's other
+rows in that list stay above the grid, and Edit Game Lists below it.
+Downloads has
 headings over its groups, and its More row opens in place:
 the rest of the Online Updater, without what is already above. The
 breadcrumb shows the whole path; when it is too long, long names such as a
