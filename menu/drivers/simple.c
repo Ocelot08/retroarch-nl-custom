@@ -103,15 +103,41 @@ bool android_animations_removed(void);
 #define SIMPLE_SLIDE_BEHIND   0.3f
 #define SIMPLE_CRUMB_LEN      (SIMPLE_CRUMB_PARTS * (SIMPLE_CRUMB_PART + 3) + 8)
 
-#define SIMPLE_COL_BG         0x15171CFF
-#define SIMPLE_COL_BELOW      0x0E1014FF
-#define SIMPLE_COL_FG         0xEEF0F4FF
-#define SIMPLE_COL_MUTED      0x9AA0ADFF
-#define SIMPLE_COL_DIM        0x7B818FFF   /* 4.5:1 on the page */
-#define SIMPLE_COL_LINE       0x2F333DFF
-#define SIMPLE_COL_SHEET      0x20232BFF
-#define SIMPLE_COL_SELECT     0x4A5060FF   /* selected text */
-#define SIMPLE_COL_TILE       0x1E2128FF   /* a cover without art */
+/* The page's colours, dark or light (Light Mode). The light set flips
+ * the dark one, keeping each colour's contrast with the page. */
+typedef struct
+{
+   uint32_t bg, below, fg, muted, dim, line, sheet, select, tile, fan;
+} simple_palette_t;
+
+static const simple_palette_t simple_dark = {
+   0x15171CFF, 0x0E1014FF, 0xEEF0F4FF, 0x9AA0ADFF,
+   0x7B818FFF,                      /* 4.5:1 on the page */
+   0x2F333DFF, 0x20232BFF,
+   0x4A5060FF,                      /* selected text */
+   0x1E2128FF,                      /* a cover without art */
+   0x2F333DFF                       /* a fan's cover without art */
+};
+static const simple_palette_t simple_light = {
+   0xEEF0F4FF, 0xE2E5EBFF, 0x0E1014FF, 0x4F5563FF,
+   0x6B707CFF,                      /* 4.6:1 on the page */
+   0xD3D7DFFF, 0xFFFFFFFF,
+   0xC9CDF0FF,
+   0xFAFBFCFF,                      /* a little lighter than the page */
+   0xDDE1E8FF
+};
+/* Set as each frame is laid out */
+static const simple_palette_t *simple_pal = &simple_dark;
+
+#define SIMPLE_COL_BG         (simple_pal->bg)
+#define SIMPLE_COL_BELOW      (simple_pal->below)
+#define SIMPLE_COL_FG         (simple_pal->fg)
+#define SIMPLE_COL_MUTED      (simple_pal->muted)
+#define SIMPLE_COL_DIM        (simple_pal->dim)
+#define SIMPLE_COL_LINE       (simple_pal->line)
+#define SIMPLE_COL_SHEET      (simple_pal->sheet)
+#define SIMPLE_COL_SELECT     (simple_pal->select)
+#define SIMPLE_COL_TILE       (simple_pal->tile)
 
 /* Games: Recent and Favorites as shelves of covers under a header line,
  * which is the shelf's one tap target and focus stop. In dp. */
@@ -155,7 +181,7 @@ bool android_animations_removed(void);
 #define SIMPLE_FAN_H          70.0f
 #define SIMPLE_FAN_STEP       34.0f
 #define SIMPLE_SYS_CARDS      16           /* in view at once, at most */
-#define SIMPLE_COL_FAN        0x2F333DFF   /* a fan's cover without art */
+#define SIMPLE_COL_FAN        (simple_pal->fan)
 
 enum simple_font
 {
@@ -200,10 +226,13 @@ static const simple_metrics_t simple_gamepad = {
    20.0f, 40.0f, 30.0f, 40.0f, 34.0f,
    96.0f, 46.0f, 66.0f, 88.0f };
 
-/* The highlight, 6:1 or more on the page, as enum menu_simple_color */
-static const uint32_t simple_accent[MENU_SIMPLE_COLOR_LAST] = {
-   0x9A8FD0FF, 0xF2D64BFF, 0xF5A04BFF, 0xFF7F76FF,
-   0xF08BC0FF, 0x74B3FFFF, 0x6FD08CFF, 0xEEF0F4FF
+/* The highlight, as enum menu_simple_color: 6:1 or more on the dark
+ * page, and deeper shades, 4.5:1 or more, on the light one */
+static const uint32_t simple_accent[2][MENU_SIMPLE_COLOR_LAST] = {
+   { 0x9A8FD0FF, 0xF2D64BFF, 0xF5A04BFF, 0xFF7F76FF,
+     0xF08BC0FF, 0x74B3FFFF, 0x6FD08CFF, 0xEEF0F4FF },
+   { 0x5B4FC9FF, 0x8A6D00FF, 0xB35A00FF, 0xC2362BFF,
+     0xB02C72FF, 0x1F6FD1FF, 0x1F8A45FF, 0x0E1014FF }
 };
 
 /* Art band colours, picked by the game's name where there is no box art */
@@ -3592,7 +3621,9 @@ static void simple_render(void *data, unsigned dims, bool is_idle)
       simple_fonts_load(sm, video_driver_is_threaded());
    }
 
-   sm->accent   = simple_accent[
+   simple_pal   = settings->bools.menu_simple_light_mode
+      ? &simple_light : &simple_dark;
+   sm->accent   = simple_accent[simple_pal == &simple_light][
       MIN(settings->uints.menu_simple_color, MENU_SIMPLE_COLOR_LAST - 1)];
    was_home     = sm->is_home;
    was_settings = sm->settings_page;
@@ -4870,7 +4901,7 @@ static void simple_draw_rows(simple_handle_t *sm, gfx_display_t *p_disp,
                x, centre, h,
                w - 2.0f * x - (note_w > 0.0f ? note_w + 16.0f * s : 0.0f),
                dims, (sm->opts_color && i < MENU_SIMPLE_COLOR_LAST)
-               ? simple_accent[i]
+               ? simple_accent[simple_pal == &simple_light][i]
                : (((sm->games && sm->games_empty && i < sm->more_idx)
                   || (sm->detail && string_is_equal(list->list[i].label,
                      MENU_ENUM_LABEL_DELETE_ENTRY_STR)))

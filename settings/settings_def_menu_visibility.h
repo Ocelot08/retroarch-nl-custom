@@ -35,6 +35,11 @@ S_BOOL(menu_simple_gamepad_mode, MENU_SIMPLE_GAMEPAD_MODE,
       DEFAULT_MENU_SIMPLE_GAMEPAD_MODE, SD_FLAG_NONE, 0, 0,
       "Gamepad Mode",
       "In the Simple menu driver, show the menu above the touch controls and work it with them.")
+S_BOOL(menu_simple_light_mode, MENU_SIMPLE_LIGHT_MODE,
+      "menu_simple_light_mode",
+      DEFAULT_MENU_SIMPLE_LIGHT_MODE, SD_FLAG_NONE, 0, 0,
+      "Light Mode",
+      "In the Simple menu driver, a light page with dark text.")
 S_BOOL(menu_simple_setup_done, MENU_SIMPLE_SETUP_DONE,
       "menu_simple_setup_done",
       DEFAULT_MENU_SIMPLE_SETUP_DONE, SD_FLAG_NONE, 0, 0,

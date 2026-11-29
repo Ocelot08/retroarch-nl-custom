@@ -210,6 +210,13 @@ page at a time, it alone is put into `retroarch.cfg` (`config_home_*`), if
 one of them too. Which controller a player uses is still dropped. A game that cannot be opened says why,
 and offers to choose its folder.
 
+Light Mode (Settings › Interface, under Highlight Colour) flips the
+page: #EEF0F4 behind #0E1014 text, tiles a little lighter than the page,
+and lines, muted and dim text each keeping their contrast with it. Art
+bands fade into the light page, and every highlight colour has a deeper
+shade for it (violet #5B4FC9). The light set was tried in Figma first,
+in "Light mode trials" on the Retroarch page.
+
 Gamepad Mode (Help, or Settings › Interface) draws the menu in a 4:3
 box, smaller, with button hints, and shows the touch controls to work the
 menu with. The box is at the top with the controls below it, or in

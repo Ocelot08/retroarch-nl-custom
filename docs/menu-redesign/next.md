@@ -61,6 +61,8 @@ grey (`simple_art_draw`, `simple_band_fade`). Still to do:
 - Game lists: covers and initials, last played with runtime logs on and
   off, and the short names in the breadcrumb.
 - Systems' grid: focus and the arrows in Gamepad Mode.
+- Light Mode, on every page, and its highlight shades other than violet
+  (yellow's is a dark brown, which may not be wanted).
 - Show Box Art on Interface, and the pages with it off.
 - Games with no games, and with games but nothing played or favorited.
 - A game's page: the band with and without art, Play, Favorite on and
